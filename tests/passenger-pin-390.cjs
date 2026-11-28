@@ -117,7 +117,7 @@ module.exports=async function pinCard(page,{routing=false}={}){
  assert.deepEqual(await page.evaluate(()=>routes.map(r=>r.duration)),[90,140]);
  assert.equal(await page.evaluate(()=>JalanGPS.getState().active),false);
  await options.nth(1).click();
- await overview.getByRole('button',{name:'Go',exact:true}).click();
+ await overview.getByRole('button',{name:'Go — Passenger Preview',exact:true}).click();
  assert.equal(await page.evaluate(()=>JalanGPS.getState().route.duration),140);
  await fix();
  // A provider failure must leave the newly selected journey and pin intact.
