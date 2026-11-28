@@ -92,7 +92,13 @@ module.exports=async(browser,base,root)=>{
  assert.equal(await page.evaluate(()=>JalanCommunityReports.getEvents().some(e=>e.id==='ahead-event')),false,'opt-out removes nearby community event from the screen');
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:gps-fix',{detail:{gpsReliable:true,gpsPosition:[3.139,101.688],gpsAccuracy:8,gpsFixAgeMs:0,heading:90}})));
  assert.equal(nearbyPosts,1,'opt-out prevents subsequent location POST requests');
+ // A rejected fix must invalidate the earlier position, not leave it available for a later consent.
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:gps-fix',{detail:{gpsReliable:true,gpsPosition:[3.139,101.688],gpsAccuracy:NaN,gpsFixAgeMs:0,heading:90}})));
  await page.evaluate(()=>{const box=document.getElementById('passenger-nearby-consent');box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.waitForTimeout(300);assert.equal(nearbyPosts,1,'invalid fix clears prior location even when consent is enabled afterwards');
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:gps-fix',{detail:{gpsReliable:true,gpsPosition:[3.139,101.688],gpsAccuracy:8,gpsFixAgeMs:10001,heading:90}})));
+ await page.waitForTimeout(300);assert.equal(nearbyPosts,1,'stale measured fix cannot trigger a lookup');
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:gps-fix',{detail:{gpsReliable:true,gpsPosition:[3.139,101.688],gpsAccuracy:8,gpsFixAgeMs:0,heading:90}})));
  await page.waitForFunction(()=>JalanCommunityReports.getEvents().some(e=>e.id==='ahead-event'));
  assert.equal(nearbyPosts,2,'fresh opt-in can resume nearby lookup');
  assert.equal(await page.locator('#passenger-report-confirm').isVisible(),false,'more than 50m ahead does not prompt');

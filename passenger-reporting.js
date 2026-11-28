@@ -48,7 +48,7 @@
  dialog.addEventListener('cancel',e=>{if(pending)e.preventDefault();});
  dialog.addEventListener('close',()=>{modal();$('jalan-home-report').focus({preventScroll:true});});
  $('passenger-report-cancel').onclick=()=>{if(!pending)dialog.close();};
- async function api(path,body){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(base+path,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});const data=await response.json();if(!response.ok)throw Error(data.error||'Reporting service unavailable.');return data;}catch(e){if(e.name==='AbortError')throw Error('Connection timed out. Report was not confirmed; please retry.');throw e;}finally{clearTimeout(timer);}}
+ async function api(path,body,controller=new AbortController()){const timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(base+path,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});const data=await response.json();if(!response.ok)throw Error(data.error||'Reporting service unavailable.');return data;}catch(e){if(e.name==='AbortError')throw Error('Connection timed out. Report was not confirmed; please retry.');throw e;}finally{clearTimeout(timer);}}
  function capture(){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(Error('Location access is needed to report.'));const at=Date.now();navigator.geolocation.getCurrentPosition(fix=>{const c=fix.coords,position=[c.longitude,c.latitude];if(!P.coord(position)||!Number.isFinite(c.accuracy)||c.accuracy<0||c.accuracy>35||!Number.isFinite(fix.timestamp)||fix.timestamp<at-1000||fix.timestamp>Date.now()+5000)return reject(Error('GPS is not accurate enough. Wait for a fresh location and retry.'));
   const gps=window.JalanGPS?.getState?.(),previous=gps?.gpsFixAgeMs<=10000&&gps.gpsPosition?[gps.gpsPosition[1],gps.gpsPosition[0]]:lastFix?.position;
   if(previous&&P.distance(previous,position)>150)return reject(Error('GPS jumped away from your recent position. Wait for it to settle and retry.'));
@@ -103,22 +103,27 @@
   window.dispatchEvent(new Event('jalan:nearby-report-prompt'));
   promptTimer=setTimeout(hideCard,10000);
  }
- async function poll(){if(!nearbyConsent||!window.JalanGPS?.getState?.().active||document.hidden||inflight||!lastFix||Date.now()-lastFix.at>10000||Date.now()-pollAt<30000)return;pollAt=Date.now();const epoch=requestEpoch;inflight=api('/nearby',{position:lastFix.position});try{const result=await inflight;if(epoch!==requestEpoch||!nearbyConsent||!window.JalanGPS?.getState?.().active)return;const localOwn=events.filter(e=>own.has(e.id)&&P.alive(e)&&P.distance(e.position,lastFix.position)>20000);events=Array.isArray(result.events)?result.events.filter(e=>P.alive(e)&&P.types[e.type]&&P.coord(e.position)):[];for(const e of localOwn)if(!events.some(x=>x.id===e.id))events.push(e);paint();window.dispatchEvent(new Event('jalan:community-reports'));checkCard(lastFix);}catch{ /* Reading failures never invent an empty/cleared confirmation. Expiry remains local. */ }finally{inflight=null;}}
+ async function poll(){if(!nearbyConsent||!window.JalanGPS?.getState?.().active||document.hidden||inflight||!lastFix||Date.now()-lastFix.at>10000||Date.now()-pollAt<30000)return;pollAt=Date.now();const epoch=requestEpoch,controller=new AbortController(),request={controller};inflight=request;try{const result=await api('/nearby',{position:lastFix.position},controller);if(epoch!==requestEpoch||!nearbyConsent||!window.JalanGPS?.getState?.().active)return;const localOwn=events.filter(e=>own.has(e.id)&&P.alive(e)&&P.distance(e.position,lastFix.position)>20000);events=Array.isArray(result.events)?result.events.filter(e=>P.alive(e)&&P.types[e.type]&&P.coord(e.position)):[];for(const e of localOwn)if(!events.some(x=>x.id===e.id))events.push(e);paint();window.dispatchEvent(new Event('jalan:community-reports'));checkCard(lastFix);}catch{ /* Reading failures never invent an empty/cleared confirmation. Expiry remains local. */ }finally{if(inflight===request)inflight=null;}}
+ function cancelNearby(){requestEpoch++;inflight?.controller.abort();inflight=null;}
+ function clearFix(){lastFix=null;hideCard();cancelNearby();}
+ function revokeNearby(){nearbyConsent=false;nearbyToggle.checked=false;clearFix();events=events.filter(e=>own.has(e.id));paint();window.dispatchEvent(new Event('jalan:community-reports'));}
  // Nearby lookup transfers precise GPS coordinates in a POST body. It is an
  // independent, session-only opt-in: device GPS permission and submitting a
  // separate report never imply consent to continuous nearby requests.
  nearbyToggle.addEventListener('change',()=>{
-  nearbyConsent=nearbyToggle.checked;requestEpoch++;
+  nearbyConsent=nearbyToggle.checked;cancelNearby();
   if(!nearbyConsent){hideCard();events=events.filter(e=>own.has(e.id));paint();window.dispatchEvent(new Event('jalan:community-reports'));}
   else{pollAt=0;poll();}
  });
- window.addEventListener('jalan:gps-fix',event=>{const d=event.detail||{};if(!d.gpsReliable||!Array.isArray(d.gpsPosition)||d.gpsAccuracy>35||d.gpsFixAgeMs>10000){hideCard();return;}const position=[d.gpsPosition[1],d.gpsPosition[0]],heading=P.heading(d.heading)?d.heading:P.heading(d.vehicleHeading)?d.vehicleHeading:lastFix&&P.distance(lastFix.position,position)>=5?P.bearing(lastFix.position,position):null;
-  lastFix={position,heading,accuracy:d.gpsAccuracy,at:Date.now(),road:window.JalanVectorMap?.getReportRoad?.(position,heading)||null};checkCard(lastFix);poll();});
+ window.addEventListener('jalan:gps-fix',event=>{const d=event.detail||{};const position=Array.isArray(d.gpsPosition)?[d.gpsPosition[1],d.gpsPosition[0]]:null;if(!d.gpsReliable||!P.coord(position)||!Number.isFinite(d.gpsAccuracy)||d.gpsAccuracy<0||d.gpsAccuracy>35||!Number.isFinite(d.gpsFixAgeMs)||d.gpsFixAgeMs<0||d.gpsFixAgeMs>10000){clearFix();return;}const heading=P.heading(d.heading)?d.heading:P.heading(d.vehicleHeading)?d.vehicleHeading:lastFix&&P.distance(lastFix.position,position)>=5?P.bearing(lastFix.position,position):null;
+  lastFix={position,heading,accuracy:d.gpsAccuracy,at:Date.now()-d.gpsFixAgeMs,road:window.JalanVectorMap?.getReportRoad?.(position,heading)||null};checkCard(lastFix);poll();});
  $('passenger-go').addEventListener('click',()=>{if(!window.JalanGPS?.getState?.().active){journey=random();asked=new Set();}},{capture:true});
- window.addEventListener('jalan:journey-start',()=>{lastFix=null;hideCard();});
- window.addEventListener('jalan:free-location',event=>{const d=event.detail||{},position=Array.isArray(d.point)?[d.point[1],d.point[0]]:null;if(!P.coord(position)||!Number.isFinite(d.accuracy)||d.accuracy>35||Date.now()-d.timestamp>10000)return;lastFix={position,heading:P.heading(d.heading)?d.heading:null,accuracy:d.accuracy,at:d.timestamp,road:null};poll();});
- window.addEventListener('jalan:journey-stop',()=>{lastFix=null;nearbyConsent=false;nearbyToggle.checked=false;requestEpoch++;hideCard();events=events.filter(e=>own.has(e.id));paint();window.dispatchEvent(new Event('jalan:community-reports'));});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)hideCard();});
+ window.addEventListener('jalan:journey-start',clearFix);
+ window.addEventListener('jalan:free-location',event=>{const d=event.detail||{},position=Array.isArray(d.point)?[d.point[1],d.point[0]]:null;if(!P.coord(position)||!Number.isFinite(d.accuracy)||d.accuracy<0||d.accuracy>35||!Number.isFinite(d.timestamp)||d.timestamp>Date.now()||Date.now()-d.timestamp>10000){clearFix();return;}lastFix={position,heading:P.heading(d.heading)?d.heading:null,accuracy:d.accuracy,at:d.timestamp,road:null};poll();});
+ window.addEventListener('jalan:journey-stop',revokeNearby);
+ window.addEventListener('jalan:route-cleared',revokeNearby);
+ window.addEventListener('pagehide',revokeNearby);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearFix();}});
  setInterval(()=>{if(events.some(e=>!P.alive(e))){paint();window.dispatchEvent(new Event('jalan:community-reports'));}if(prompt&&!P.alive(prompt))hideCard();if(lastFix&&Date.now()-lastFix.at>10000)hideCard();poll();},5000);
  window.JalanCommunityReports={reportSlowdown,getEvents:()=>events.filter(e=>P.alive(e)).map(e=>({...e})),routeItems,icon};
 })();
