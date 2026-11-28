@@ -309,6 +309,7 @@ async function main(){
   assert.equal(await page.locator('#passenger-safety-note').isVisible(),true,'passenger-only notice is visible before Go');
   assert.match(await page.locator('#passenger-safety-note').innerText(),/Passenger-only.*2\.5D.*driver must not operate/i,
     'route card identifies the experimental perspective and prohibits driver interaction');
+  assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');
   assert.equal(await page.locator('#passenger-route-list button').count(),3);
   assert.equal(await page.locator('#passenger-settings').count(),0,'route settings are only in the shared menu');
   assert.equal(await page.locator('#passenger-route-provider').count(),0,'provider subtitle is removed');
@@ -329,10 +330,11 @@ async function main(){
     }
     const p=panel.getBoundingClientRect(),b=button.getBoundingClientRect();
     return {viewport:window.innerHeight,panelTop:p.top,panelBottom:p.bottom,
-      goBottom:b.bottom,goTop:b.top,listScrollHeight:list.scrollHeight,
+      goBottom:b.bottom,goTop:b.top,goFits:button.scrollWidth<=button.clientWidth&&button.scrollHeight<=button.clientHeight,listScrollHeight:list.scrollHeight,
       listClientHeight:list.clientHeight};
   });
   assert.ok(layout.panelTop>=0,'route overview must fit visible mobile viewport');
+  assert.ok(layout.goFits,'explicit passenger preview action fits without clipping');
   assert.ok(layout.goBottom<=layout.viewport-1,
     'Go action must remain visible above mobile Safari browser chrome');
   assert.ok(layout.listScrollHeight>layout.listClientHeight,

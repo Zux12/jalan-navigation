@@ -220,6 +220,12 @@ async function main(){
   await page.evaluate(()=>map.removeLayer(window.__widthLine));
   console.log('PASS blue route keeps the same width across 28px and 7px streets and scales with zoom in both directions');
   await page.evaluate(routeFixture);
+  assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Pergi — Pratonton Penumpang');
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Go — Passenger Preview');
+  assert.equal(await page.evaluate(()=>window.__widthMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'native passenger preview uses flat building footprints');
   await page.locator('#passenger-route-list button').nth(1).tap();
   assert.equal(await page.locator('#passenger-route-list button').nth(1).getAttribute('aria-pressed'),'true');
   await page.locator('#passenger-go').tap();
@@ -802,6 +808,7 @@ async function main(){
    const gl=window.__trailMap;
    return gl&&gl.queryRenderedFeatures(gl.project([101.68698,3.139085]),{layers:['jalan-travelled-line']}).length>0;
   });
+  assert.equal(await live.evaluate(()=>window.__trailMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'live basemap has no visible building extrusion in passenger preview');
   const trail=await live.evaluate(()=>{
    const line=Object.values(map._layers).find(x=>x.options?.className==='jalan-travelled-route');
    return {color:line.options.color,last:line.getLatLngs().at(-1),end:JalanGPS.getState().route.geometry.coordinates.at(-1)};
