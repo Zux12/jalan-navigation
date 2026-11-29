@@ -84,6 +84,13 @@ async function main(){
   assert.equal(await page.locator('.jalan-sheet-quick').isVisible(),true,'idle startup opens shortcuts');
   const credit=page.locator('#jalan-home-credits a[href*="openstreetmap.org/copyright"]');
   assert.equal(await credit.isVisible(),true,'basic map keeps its data credit visible in B');
+  const creditBounds=await page.locator('#jalan-home-credits').evaluate(node=>{
+    const r=node.getBoundingClientRect(), menu=document.getElementById('jalan-home-menu').getBoundingClientRect(),
+      gps=document.getElementById('passenger-gps-status').getBoundingClientRect();
+    return {left:r.left,right:r.right,bottom:r.bottom,menuRight:menu.right,gpsLeft:gps.left};
+  });
+  assert.ok(creditBounds.left>=creditBounds.menuRight && creditBounds.right<=creditBounds.gpsLeft &&
+    creditBounds.bottom<100,'startup credit occupies the upper safe strip, not the centred vehicle');
   await page.locator('#jalan-sheet-handle').press('ArrowDown');
   assert.equal(await sheetState(),'a','passenger can lower the default sheet to A');
   await page.waitForTimeout(550);
@@ -315,6 +322,20 @@ async function main(){
   assert.equal(await page.evaluate(()=>routes[0].duration),600,'provider routes sorted by ETA');
   assert.equal(await page.locator('#passenger-overview').isVisible(),true);
   assert.equal(await page.locator('#passenger-safety-note').isVisible(),true,'passenger-only notice is visible before Go');
+  // The blocked detailed renderer should retain a readable fallback notice
+  // above the expanded route sheet, not under its bottom edge.
+  const fallbackStatus=page.locator('#jalan-map-status');
+  await fallbackStatus.waitFor({state:'visible'});
+  assert.match(await fallbackStatus.innerText(),/Basic map/);
+  const fallbackBounds=await fallbackStatus.evaluate(node=>{
+    const r=node.getBoundingClientRect(),panel=document.getElementById('passenger-overview').getBoundingClientRect();
+    return {top:r.top,bottom:r.bottom,panelTop:panel.top,
+      hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id};
+  });
+  assert.ok(fallbackBounds.top>=0 && fallbackBounds.bottom<=fallbackBounds.panelTop,
+    'passive fallback notice is above the route sheet');
+  // Pointer-events:none is intentional for the passive status. Geometry,
+  // rather than hit testing, establishes that it lies outside the sheet.
   assert.match(await page.locator('#passenger-safety-note').innerText(),/Passenger-only.*2\.5D.*driver must not operate/i,
     'route card identifies the experimental perspective and prohibits driver interaction');
   assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');

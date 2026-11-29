@@ -205,6 +205,12 @@ body.passenger-vector-active .passenger-map-gestures{display:none!important}
 .jalan-vector-report-label .maplibregl-popup-content{border:2px solid #d85800;border-radius:12px;padding:10px 13px;font:700 13px system-ui;color:#3c260f;text-align:center}
 #jalan-map-status{position:fixed;z-index:8;left:10px;bottom:1px;font:10px system-ui;color:#4d5963;background:#ffffffe6;border:0;border-radius:4px;padding:1px 4px;pointer-events:none}
 #jalan-map-status:enabled{z-index:1602;top:calc(175px + env(safe-area-inset-top,0px));bottom:auto;left:12px;right:12px;min-height:44px;padding:10px 14px;border:1px solid #d39a44;border-radius:12px;background:#fff5e6;color:#70470e;font:700 13px system-ui;cursor:pointer;pointer-events:auto;box-shadow:0 3px 12px #263b4b30}
+/* Passive fallback status must not sit under the expanded route sheet.
+   Keep the actionable outage button's established placement unchanged. */
+body.passenger-mode:not(.passenger-guiding):not(.passenger-route-search):has(.passenger-overview:not(.hidden)) #jalan-map-status:disabled:not(:empty){
+ z-index:1341;left:50%;right:auto;top:calc(76px + env(safe-area-inset-top,0px));bottom:auto;
+ transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);text-align:center;
+}
 #jalan-map-status:focus-visible{outline:3px solid #087af5;outline-offset:2px}
 #jalan-map-status:empty{display:none}
 /* A rotating basic map needs enough tile coverage at every bearing. */

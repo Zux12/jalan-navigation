@@ -16,8 +16,15 @@ body.passenger-mode .jalan-home-sheet{position:fixed!important;
 body.passenger-mode:not(.passenger-vector-active) #jalan-home-credits .jalan-tiles-credit{display:none}
 body.passenger-mode #jalan-home-credits.show-map-credits:not([hidden]),
 body.passenger-mode:not(.passenger-vector-active) #jalan-home-credits:not([hidden]){display:flex}
-body.passenger-mode:not(.passenger-route-search):not(.passenger-guiding):has(.jalan-sheet-route) #jalan-home-credits{
- bottom:auto;top:calc(4px + env(safe-area-inset-top,0px))
+/* Reserve the top centre between menu and GPS controls, away from the
+   centred startup vehicle and the moving home/route sheets. */
+body.passenger-mode:not(.passenger-guiding):not(.passenger-route-search) #jalan-home-credits{
+ bottom:auto;top:calc(10px + env(safe-area-inset-top,0px));
+ max-width:calc(100% - 164px);width:max-content;gap:0 .5em;
+ transition:none
+}
+body.passenger-mode:not(.passenger-guiding):not(.passenger-route-search) #jalan-home-credits a{
+ max-width:100%;overflow-wrap:anywhere
 }
 body.passenger-guiding:not(.passenger-route-search) #jalan-home-credits{
  z-index:1501;top:auto;bottom:var(--passenger-credit-bottom,calc(102px + var(--passenger-map-footer-offset,0px)));transition:none
