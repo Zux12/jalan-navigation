@@ -79,6 +79,7 @@
     'Show nearby traffic': 'Paparkan trafik berhampiran',
     'Zoom': 'Zum',
     '3D tilt': 'Kecondongan 3D',
+    '2.5D tilt': 'Kecondongan 2.5D',
     'Share my location for nearby community reports during this journey': 'Kongsi lokasi saya untuk laporan komuniti berhampiran sepanjang perjalanan ini',
     'About': 'Perihal',
     'Close': 'Tutup',

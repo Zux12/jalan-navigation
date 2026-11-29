@@ -142,8 +142,8 @@ async function main(){
   });
   await page.locator('#jalan-launch').waitFor({state:'hidden'});
   await page.waitForTimeout(550);
-  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,false],['b',true,false],['c',true,false],['b',true,false],['a',true,false]],
-    'the separate OpenMapTiles credit is the only link on the vector map');
+  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,true],['b',true,true],['c',true,true],['b',true,true],['a',true,true]],
+    'both vector schema and OSM data credits are visible in the startup window');
   assert.equal(await page.locator('#jalan-home-sheet').getAttribute('data-state'),'a','an early map touch cancels the opening lift');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).visibility),'visible','reveal only after native renderer ready');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).transform),'none');
@@ -366,6 +366,12 @@ async function main(){
   await page.locator('#passenger-navigation-settings>summary').click();
   assert.equal(await page.locator('#passenger-nav-zoom').inputValue(),'80');
   assert.equal(await page.locator('#passenger-nav-tilt').inputValue(),'100');
+  const tiltLabel=page.locator('label[for="passenger-nav-tilt"]');
+  assert.match(await tiltLabel.innerText(),/2\.5D tilt/);
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('Kecondongan 2.5D'));
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('2.5D tilt'));
   // Rendering several frames on a slow GPU can age out the earlier GPS fix.
   // Navigation zoom settings recenter only with a fresh measured location.
   await page.evaluate(fix);
@@ -869,6 +875,9 @@ async function main(){
   assert.equal(await live.locator('#jalan-home-menu-panel a[href*="openstreetmap.org"],#jalan-home-menu-panel a[href*="openmaptiles.org"],#jalan-home-menu-panel a[href*="openfreemap.org"]').count(),0,'the open guidance menu contains no map credits');
   await live.locator('#passenger-about').click();
   assert.equal(await live.locator('#passenger-policy').isVisible(),true);
+  const aboutCredits=live.locator('#passenger-map-data-credits');
+  assert.equal(await aboutCredits.locator('a[href="https://www.openstreetmap.org/copyright"]').isVisible(),true);
+  assert.equal(await aboutCredits.locator('a[href="https://openmaptiles.org/"]').isVisible(),true);
   assert.equal(await live.evaluate(()=>JalanGPS.getState().active),true,'guidance stays active under About');
   await live.locator('#passenger-about-ok').click();
   assert.equal(await live.locator('#jalan-home-menu-panel').isVisible(),false);
