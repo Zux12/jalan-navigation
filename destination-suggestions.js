@@ -181,14 +181,18 @@
   }else if(event.key==='Enter'&&active>=0){event.preventDefault();event.stopPropagation();select(active);}
  });
  form.addEventListener('submit',event=>{
-  const useFallback=window.JalanGooglePlaceSearch?.configured()===true;
+  const configuredProvider=canSearch()||window.JalanGooglePlaceSearch?.configured()===true;
   cancel();
   const inSheet=passengerSearchOpen();
   if(inSheet)input.blur();
-  if(useFallback){
+  // Explicit Search uses the configured provider too. Do not send a second
+  // copy of the query to public Nominatim merely because Google is absent.
+  if(configuredProvider){
    event.preventDefault();event.stopImmediatePropagation();
    if(!inSheet)input.focus();
-   const query=input.value.trim();if(query.length>=3)search(query,epoch);
+   const query=input.value.trim();
+   if(query.length>=3)search(query,epoch);
+   else if(query)message('Enter at least three characters to search.');
   }
  },true);
  document.getElementById('tt-key')?.addEventListener('input',()=>{cache.clear();cancel();});

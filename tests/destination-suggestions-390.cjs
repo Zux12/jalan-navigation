@@ -103,7 +103,13 @@ module.exports=async function({context,base,root}){
  await input.fill('Collapse');await page.waitForFunction(()=>document.getElementById('results').getAttribute('aria-busy')==='true');await page.locator('#jalan-sheet-handle').click();await page.waitForTimeout(1000);
  assert.equal(await page.locator('#results').isVisible(),false,'collapse cannot be reopened by a late response');
  for(const control of ['#jalan-home-menu','#passenger-gps-status'])assert.ok(await page.locator(control).isVisible());
- await page.locator('#jalan-search-trigger').click();await input.fill('Failure');await page.getByText('Suggestions unavailable. Tap Search to try again.').waitFor();
+ await page.locator('#jalan-search-trigger').click();
+ // A configured TomTom-only search must not send a duplicate to public Nominatim.
+ await input.fill('Submitted search');await input.press('Enter');await options.first().waitFor();
+ assert.match(await options.first().innerText(),/Submitted search place/);
+ assert.equal(manual,0,'configured provider handles explicit submit without Nominatim');
+ await input.fill('Failure');await input.press('Enter');await page.getByText('Suggestions unavailable. Tap Search to try again.').waitFor();
+ assert.equal(manual,0,'TomTom failure does not silently transmit query to Nominatim');
  await input.press('Escape');assert.equal(await input.getAttribute('aria-expanded'),'false');
  const beforeIME=requests.length;await input.dispatchEvent('compositionstart');await input.fill('Compose');await page.waitForTimeout(550);assert.equal(requests.length,beforeIME);
  await input.dispatchEvent('compositionend');await options.first().waitFor();
