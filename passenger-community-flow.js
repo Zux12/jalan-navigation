@@ -33,9 +33,36 @@
   // Cleared, removed, malformed or unreadable settings are not permission.
   setting(storageAvailable&&stored==='on',false);
  });
- function stop(){active=false;resetWrites();reader?.abort();reader=null;route=null;sections=[];lookup.clear();verifiedRoads.clear();cacheUntil=0;changed();}
+ let estimate = {entries:[], cases:new Map()}, prices = new Map(), priceReader = null, retryPriceAt = 0;
+ function resetPrices() {
+  priceReader?.abort(); priceReader = null; retryPriceAt = 0;
+  prices = new Map(); estimate = {entries:[],cases:new Map()};
+ }
+ async function requestPrices() {
+  if (!active || document.hidden || priceReader || Date.now() < retryPriceAt) return;
+  const missing = [...estimate.cases].filter(([key]) => !prices.has(key));
+  if (!missing.length) return;
+  const controller = new AbortController(); priceReader = controller;
+  try {
+   for (let i=0; i<missing.length; i+=64) {
+    const batch = missing.slice(i,i+64);
+    const {quotes} = await post('eta',{cases:batch.map(([,input]) => input)},controller);
+    if (priceReader !== controller || controller.signal.aborted) return;
+    if (!Array.isArray(quotes) || quotes.length !== batch.length ||
+        !quotes.every(q => q && Number.isFinite(q.secondsPerMetre) && q.secondsPerMetre >= 0 &&
+         Number.isFinite(q.includedSeconds) && q.includedSeconds >= 0)) throw Error('Invalid ETA response');
+    batch.forEach(([key],index) => {if (estimate.cases.has(key)) prices.set(key,quotes[index]);});
+    changed();
+   }
+  } catch {
+   if (priceReader === controller) retryPriceAt = Date.now()+30000;
+  } finally {
+   if (priceReader === controller) priceReader = null;
+  }
+ }
+ function stop(){resetPrices();active=false;resetWrites();reader?.abort();reader=null;route=null;sections=[];lookup.clear();verifiedRoads.clear();cacheUntil=0;changed();}
  function changed(){window.dispatchEvent(new Event('jalan:community-flow'));}
- function useRoute(r){if(r===route)return;resetWrites();reader?.abort();reader=null;route=r;sections=[];lookup=new Map();verifiedRoads.clear();cacheUntil=0;lastRead=0;regionOffset=0;changed();}
+ function useRoute(r){if(r===route)return;resetPrices();resetWrites();reader?.abort();reader=null;route=r;sections=[];lookup=new Map();verifiedRoads.clear();cacheUntil=0;lastRead=0;regionOffset=0;changed();}
  async function post(name,body,controller){
   const timeout=setTimeout(()=>controller.abort(),10000);
   try{const r=await fetch(base+name,{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
@@ -73,7 +100,11 @@
  function refresh(){const at=Date.now();for(const [k,v]of lookup)if(v.expiresAt<=at)lookup.delete(k);
   const next=(model.layout(route)?.cells||[]).filter(c=>lookup.has(c.segment)).map(c=>({...c,...lookup.get(c.segment)}));
   const dirty=next.length!==sections.length||next.some((s,i)=>s.segment!==sections[i].segment||s.type!==sections[i].type||s.speed!==sections[i].speed||s.normal!==sections[i].normal);
-  sections=next;cacheUntil=sections.reduce((v,s)=>Math.min(v,s.expiresAt),Infinity);if(dirty)changed();}
+  sections=next;
+  estimate=model.priceInputs(route,sections);
+  for(const key of prices.keys())if(!estimate.cases.has(key))prices.delete(key);
+  requestPrices();
+  cacheUntil=sections.reduce((v,s)=>Math.min(v,s.expiresAt),Infinity);if(dirty)changed();}
  function current(r){if(!r||r!==route)return [];if(cacheUntil&&Date.now()>=cacheUntil)refresh();return sections;}
  function secret(){
   let seed=get(seedPref);
@@ -158,9 +189,12 @@
  window.addEventListener('jalan:journey-stop',stop);window.addEventListener('pagehide',stop);
  window.addEventListener('jalan:route-cleared',stop);
  window.addEventListener('jalan:gps-fix',e=>fix(e.detail||{}),{capture:true});
- document.addEventListener('visibilitychange',()=>{resetWrites();if(document.hidden){reader?.abort();}else if(active)read();});
- setInterval(()=>{if(!active||document.hidden)return;if(cacheUntil&&cacheUntil<=Date.now())refresh();read();},5000);
- window.JalanCommunityFlow={sections:current,eta:(r,f)=>model.remainingDelay(r,current(r),f),
+ document.addEventListener('visibilitychange',()=>{resetWrites();if(document.hidden){reader?.abort();priceReader?.abort();priceReader=null;}else if(active)read();});
+ setInterval(()=>{if(!active||document.hidden)return;if(cacheUntil&&cacheUntil<=Date.now())refresh();requestPrices();read();},5000);
+ window.JalanCommunityFlow={sections:current,eta:(r,f)=>{
+   if(!r||r!==route||!current(r).length||!Number.isFinite(f))return 0;
+   return model.remainingQuotedDelay(estimate.entries,prices,model.layout(r).total*Math.max(0,Math.min(1,f)));
+  },
   match:(point,road)=>{
    if(!matched||Date.now()-matched.at>10000||!P.sameRoad(road,matched.road)||P.distance(point,matched.point)>80)return null;
    const path=model.layout(route),p=P.project(point,path.coords);

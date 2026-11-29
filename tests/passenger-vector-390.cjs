@@ -228,8 +228,17 @@ async function main(){
   assert.equal(await page.evaluate(()=>window.__widthMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'native passenger preview uses flat building footprints');
   await page.locator('#passenger-route-list button').nth(1).tap();
   assert.equal(await page.locator('#passenger-route-list button').nth(1).getAttribute('aria-pressed'),'true');
+  // At 90 km/h this turn starts just beyond the 20-second approach window.
+  await page.evaluate(()=>{routes[1].legs[0].steps[0].routeOffsetInMeters=550;});
   await page.locator('#passenger-go').tap();
   assert.equal(await page.evaluate(()=>JalanGPS.getState().active&&JalanGPS.getState().route===routes[1]),true);
+  await page.evaluate(()=>window.__fix({timestamp:Date.now()-3500,coords:{
+    latitude:3.139,longitude:101.6869,accuracy:8,speed:25,heading:27}}));
+  await page.waitForFunction(()=>Math.abs(JalanVectorMap.getState().zoom-(18.8-Math.log2(1.3)))<.003);
+  await page.evaluate(()=>window.__fix({timestamp:Date.now(),coords:{
+    latitude:3.1399,longitude:101.687365,accuracy:8,speed:25,heading:27}}));
+  await page.waitForFunction(()=>Math.abs(JalanVectorMap.getState().zoom-18.8)<.003);
+  console.log('PASS full-screen vector camera widens at highway speed and closes approaching a turn');
   await page.evaluate(()=>JalanPassengerJourney.stop());
   await page.evaluate(routeFixture);
   // Coloured traffic is drawn only on TomTom-selected route pieces, from the

@@ -11,16 +11,16 @@ test('directed cells share an address across routes, keep parallel roads and opp
  for(const other of [r([b,a]),r([[a[0],.00008],[b[0],.00008]])])assert.ok(M.layout(other).cells.every(c=>!prefix.includes(c.segment)));
  assert.ok(shape.cells.every(c=>c.end-c.start<=120));assert.equal(M.locate(shape,0,1).cell,shape.cells.at(-1));
 });
-test('1 km at 15 instead of 60 adds three minutes; remaining, provider delay and expiry reduce the adjustment',()=>{
- const sections=rows(),eta=(changes,f=0)=>Math.round(M.remainingDelay({...route,...changes},sections,f));
- assert.equal(eta({}),180);assert.equal(eta({},.5),90);assert.equal(eta({},1),0);
- assert.equal(eta({knownTrafficDelay:null}),0);assert.equal(eta({knownTrafficDelay:100}),0);
- const traffic={sectionType:'TRAFFIC',startPointIndex:0,endPointIndex:1};
- assert.equal(eta({trafficSections:[{...traffic,effectiveSpeedInKmh:30}]}),120);
- assert.equal(eta({trafficSections:[{...traffic,delayInSeconds:60}]}),120);
- assert.equal(eta({trafficSections:[{...traffic,delayInSeconds:60}]},.5),30);
- assert.equal(eta({trafficSections:[{...traffic,simpleCategory:'ROAD_CLOSURE'}]}),0);
- assert.equal(M.remainingDelay(route,rows('smooth'),0),0);assert.equal(M.remainingDelay(route,sections,0,Date.now()+310000),0);
+test('server quotes follow route progress and expiry, subtracting a shared allowance once',()=>{
+ const group={sectionType:'TRAFFIC',startPointIndex:0,endPointIndex:1,delayInSeconds:60};
+ const data=M.priceInputs({...route,trafficSections:[group]},rows());
+ assert.equal(data.cases.size,1);
+ assert.deepEqual([...data.cases.values()][0],['heavy',15,60,'single',null,60,true]);
+ const prices=new Map([...data.cases.keys()].map(k=>[k,{secondsPerMetre:0.18,includedSeconds:60}]));
+ const eta=(metres,at)=>Math.round(M.remainingQuotedDelay(data.entries,prices,metres,at));
+ assert.equal(eta(0),120);assert.equal(eta(500),30);assert.equal(eta(1000),0);
+ assert.equal(eta(0,Date.now()+310000),0);
+ assert.equal(M.remainingQuotedDelay(data.entries,new Map(),0),0);
 });
 test('first trip ignores legacy auto-on sharing, requires explicit consent, and opt-out aborts uploads while reads remain enabled',async()=>{
  const w=new EventTarget(),d=new EventTarget(),box=new EventTarget(),button={},notice={},storage=new Map([['jalan-traffic-sharing-v1','on']]),calls=[];
@@ -37,12 +37,13 @@ test('first trip ignores legacy auto-on sharing, requires explicit consent, and 
  const next=()=>new Promise(resolve=>setImmediate(resolve));
  const crypto={getRandomValues:b=>b.fill(1),subtle:{importKey:async()=>1,sign:()=>new Promise(resolve=>{resolveSignature=()=>resolve(new Uint8Array(32));})}};
  vm.runInNewContext(src,{window:w,document:d,location:{search:'?mode=passenger'},URLSearchParams,localStorage,crypto,TextEncoder,Uint8Array,Date:TestDate,Event,AbortController,setTimeout:()=>1,clearTimeout(){},setInterval(){},
-  fetch:async(url,options)=>{calls.push([url,JSON.parse(options.body),options.signal]);return {ok:true,json:async()=>({sections:[{segment:M.roadSegment(shape.cells[0],road),expiresAt:Date.now()+60000,type:'heavy',speed:15,normal:60}]})};}});
+  fetch:async(url,options)=>{calls.push([url,JSON.parse(options.body),options.signal]);if(url.endsWith('/eta'))return {ok:true,json:async()=>({quotes:[{secondsPerMetre:0.18,includedSeconds:0}]})};return {ok:true,json:async()=>({sections:[{segment:M.roadSegment(shape.cells[0],road),expiresAt:Date.now()+60000,type:'heavy',speed:15,normal:60}]})};}});
  const fix=(lon,age=0)=>w.dispatchEvent(new CustomEvent('jalan:gps-fix',{detail:{matched:true,gpsReliable:true,gpsAccuracy:5,gpsFixAgeMs:age,gpsPosition:[0,lon],heading:90,speedMps:5,speedLimitIndex:0}}));
  assert.equal(box.checked,false,'legacy v1 ON must not grant v2 sharing permission');
  fix(101);assert.equal(calls.length,0);
  w.dispatchEvent(new Event('jalan:journey-start'));await next();
- assert.equal(w.JalanCommunityFlow.sections(route).length,1);
+ assert.equal(w.JalanCommunityFlow.sections(route).length,1);assert.ok(w.JalanCommunityFlow.eta(route,0)>0);
+ const quote=calls.find(([u])=>u.endsWith('/eta'));assert.ok(quote);assert.deepEqual(Object.keys(quote[1]),['cases']);assert.deepEqual(quote[1].cases,[['heavy',15,60,'none',null,null,true]]);
  fix(101,5000);fix(101.0002,1000);await next();
  assert.equal(resolveSignature,undefined,'pre-consent matched driving cannot start observation');
  setPref(true);

@@ -88,3 +88,32 @@ test('matched display follows bends and stationary readings do not move the park
  const frozen=s.view.point;s.advance(2000);assert.deepEqual(s.view.point,frozen);
  s.view.reset();assert.equal(s.view.point,undefined);
 });
+
+test('speed zoom uses five seconds of measured speed and eases to the capped viewing distance',()=>{
+ let now=0,frame=null;
+ const clock={performance:{now:()=>now},requestAnimationFrame:fn=>{frame=fn;return 1;},cancelAnimationFrame:()=>{frame=null;}};
+ const zoom=V.speedZoomFollower(()=>{},clock);
+ const advance=ms=>{for(let t=0;t<ms;t+=20){now+=20;const next=frame;frame=null;next?.(now);}};
+ const scale=()=>Number((2**zoom.offset).toFixed(3));
+ zoom.feed(50/3.6,0);advance(1000);assert.equal(scale(),1);
+ zoom.feed(90/3.6,5000);advance(100);assert.ok(scale()>1&&scale()<1.15);
+ advance(3000);assert.equal(scale(),1.15);
+ zoom.feed(90/3.6,10000);advance(3000);assert.equal(scale(),1.3);
+ zoom.feed(130/3.6,16000);advance(3000);assert.equal(scale(),1.3);
+ const exit={step:{maneuver:{type:'TAKE_EXIT'}},distanceMeters:400};
+ zoom.feed(90/3.6,22000,exit);advance(3000);assert.equal(scale(),1);
+ zoom.feed(90/3.6,23000,{step:{maneuver:{type:'roundabout'}},distanceMeters:300});
+ advance(3000);assert.equal(scale(),1);
+ zoom.feed(90/3.6,24000);advance(3000);assert.equal(scale(),1);
+ zoom.feed(90/3.6,27000);advance(3000);assert.equal(scale(),1.3);
+ zoom.feed(null,28000);advance(3000);assert.equal(scale(),1);
+ zoom.reset();assert.equal(frame,null);assert.equal(zoom.offset,0);
+});
+test('camera closes for actual junctions and skips intermediate straight instructions',()=>{
+ const is=(type,modifier='',extra={})=>V.isCameraTurn({step:{maneuver:{type,modifier},...extra}});
+ for(const type of ['TAKE_EXIT','MOTORWAY_EXIT_RIGHT','TURN_LEFT','MAKE_UTURN','KEEP_RIGHT',
+  'ROUNDABOUT_RIGHT','off ramp','rotary','roundabout turn','fork','merge'])assert.ok(is(type),type);
+ for(const type of ['STRAIGHT','new name','notification','DEPART','arrive'])assert.equal(is(type),false,type);
+ assert.ok(is('continue','slight left'));assert.equal(is('continue','straight'),false);
+ assert.ok(is('continue','',{message:'Turn left onto Jalan Ampang'}));assert.equal(V.isCameraTurn({arrival:true}),false);
+});

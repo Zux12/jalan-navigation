@@ -13,7 +13,8 @@
  let viewSettings={...viewModel.defaults},lastTilt=viewModel.defaults.tilt;
  try{viewSettings=viewModel.sanitize(JSON.parse(localStorage.getItem(viewStorage)||'null'));}catch{}
  if(viewSettings.tilt>0)lastTilt=viewSettings.tilt;
- const navigationZoom=()=>Math.min(viewModel.zoomLevel(viewSettings.zoom),window.JalanVectorMap?.active?20:Math.min(20,map.getMaxZoom()));
+ const speedZoom=viewModel.speedZoomFollower(settled=>followPassengerGPS(lastGPSDetail,true,settled));
+ const navigationZoom=()=>Math.min(viewModel.zoomLevel(viewSettings.zoom),window.JalanVectorMap?.active?20:map.getMaxZoom())-speedZoom.offset;
  const viewAnchor=()=>{
    const barTop=el('passenger-journey-sheet').getBoundingClientRect().top;
    if(document.body.classList.contains('passenger-guiding')){
@@ -433,14 +434,14 @@
    });
  };
  function markVehicleUncertain(){
-   guidedMotion.pause();guidedTurn.reset();
+   guidedMotion.pause();guidedTurn.reset();speedZoom.pause();
    if(!vehicle)return;
    vehicle.getElement()?.classList.add('jalan-vehicle-uncertain');
    screenVehicle.classList.add('passenger-vehicle-uncertain');
    accuracyHalo?.setStyle({color:'#8090a0',fillColor:'#8090a0'});
  }
  function discardVehicle(){
-   guidedMotion.reset();guidedTurn.reset(0);
+   guidedMotion.reset();guidedTurn.reset(0);speedZoom.reset();
    if(vehicle){map.removeLayer(vehicle);vehicle=null;}
    if(accuracyHalo){map.removeLayer(accuracyHalo);accuracyHalo=null;}
    lastValidHeading=null;
@@ -1061,7 +1062,7 @@
    return points[points.length-1]||position;
  };
  const followPassengerGPS=(detail,frame=false,settled=true)=>{
-   if(followPaused()||!document.body.classList.contains('passenger-guiding'))return;
+   if(document.hidden||followPaused()||!document.body.classList.contains('passenger-guiding'))return;
    const state=window.JalanGPS?.getState();
    if(!state?.active||!state.gpsReliable||!Number.isFinite(state.gpsFixAgeMs)||state.gpsFixAgeMs>10000||!detail?.gpsReliable||
       !Number.isFinite(detail.gpsAccuracy)||detail.gpsAccuracy>65||
@@ -1070,28 +1071,29 @@
    // Centre the native camera on the measured vehicle with viewport padding;
    // invert raster perspective so both renderers leave the triangle above the bar.
    const targetZoom=navigationZoom(),center=navigationCenter(guidedMotion.point||detail.vehiclePosition||detail.gpsPosition,targetZoom);
-   // A preceding route-overview fitBounds() may still be animating; cancel
-   // it before taking ownership of the passenger camera.
-   // The previous update called map.stop() + setView(...zoom17) for *every*
-   // matched GPS fix. Safari repeatedly repainted raster tiles and flashed.
-   // Respect the current zoom, changing camera only when the vehicle moved.
+   // Keep the vehicle anchored as the follow zoom eases between GPS fixes.
    const zoom=map.getZoom();
    const camera=map.getCenter(),dx=(camera.lng-center[1])*111320*Math.cos(center[0]*Math.PI/180),
          dy=(camera.lat-center[0])*111320;
    const vector=window.JalanVectorMap;
    if(vector?.active&&frame){
-     vector.setFollowCamera({center:[center[1],center[0]]},settled);return;
+     vector.setFollowCamera({center:[center[1],center[0]],zoom:targetZoom-1},settled);return;
    }
-   if(!Number.isFinite(zoom)||Math.abs(zoom-targetZoom)>.01)map.setView(center,targetZoom,{animate:false});
+   if(!Number.isFinite(zoom)||Math.abs(zoom-targetZoom)>(settled ? .0001 : .006))map.setView(center,targetZoom,{animate:false});
    else if(Math.hypot(dx,dy)>(frame ? .04 : 8))map.panTo(center,{animate:false});
    scheduleScreenVehicle();
  };
  window.addEventListener('jalan:gps-fix',event=>{
-   lastGPSDetail=event.detail;
+   const fix=event.detail;
+   lastGPSDetail=fix;
+   if(!document.hidden&&document.body.classList.contains('passenger-guiding')&&fix.gpsReliable&&fix.gpsAccuracy<=65&&fix.gpsFixAgeMs<=10000){
+     const turn=window.JalanGPS?.getDirections?.().find(viewModel.isCameraTurn);
+     speedZoom.feed(fix.speedMps,fix.vehicleSampleTime??Date.now()-fix.gpsFixAgeMs,turn);
+   }
    if(returnPending&&!mapContacts.size&&!gesture&&!document.hidden)recenterPassenger();
    // The follow camera tracks accepted GPS during route matching and rerouting.
-   if(updateVehicle(event.detail))followPassengerGPS(event.detail);
-   requestAnimationFrame(()=>syncGPS(event.detail));
+   if(updateVehicle(fix))followPassengerGPS(fix);
+   requestAnimationFrame(()=>syncGPS(fix));
  });
  // iOS may suspend geolocation when Safari is backgrounded or the screen
  // locks. An old trusted marker must never continue looking like live GPS.
@@ -1161,6 +1163,7 @@
  window.addEventListener('pagehide',resetMapInput);
 
  window.addEventListener('jalan:map-renderer',()=>{
+   if(document.body.classList.contains('passenger-guiding'))map.options.zoomSnap=0;
    if(freeActive()&&startupMarker){refreshFreeCamera();scheduleScreenVehicle();return;}
    applyCameraAngle(focusedReport||document.body.classList.contains('passenger-map-flat')?0:-guidedTurn.bearing);
    el('passenger-2d').textContent=document.body.classList.contains('passenger-map-flat')?
