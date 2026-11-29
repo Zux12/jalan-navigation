@@ -32,28 +32,46 @@
   const t=Math.max(0,Math.min(1,fraction)),cell=edge[Math.min(edge.length-1,Math.floor(t*edge.length))];
   return {cell,along:path.offsets[index]+t*(path.offsets[index+1]-path.offsets[index])};
  }
- function remainingDelay(route,sections,fraction,now=Date.now()){
-  if(route?.provider!=='tomtom'||!sections?.length||!Number.isFinite(fraction))return 0;
-  const path=layout(route),progress=path.total*Math.max(0,Math.min(1,fraction));
-  let extra=0;const attributed=new Map();
-  for(const s of sections){
-   const start=Math.max(progress,s.start),length=s.end-start;
-   if(length<=0||s.type==='smooth'||!(s.speed>0&&s.normal>s.speed)||s.expiresAt<=now)continue;
-   const covering=(route.trafficSections||[]).filter(t=>t.sectionType==='TRAFFIC'&&path.offsets[t.startPointIndex]<s.end&&path.offsets[t.endPointIndex]>start);
-   if(covering.some(t=>t.simpleCategory==='ROAD_CLOSURE'))continue;
-   let baseline;
-   if(covering.length===1&&path.offsets[covering[0].startPointIndex]<=start&&path.offsets[covering[0].endPointIndex]>=s.end&&covering[0].effectiveSpeedInKmh>0)
-    baseline=Math.min(s.normal,covering[0].effectiveSpeedInKmh);
-   else if(covering.length===1&&Number.isFinite(covering[0].delayInSeconds)&&covering[0].delayInSeconds>=0&&
-    path.offsets[covering[0].startPointIndex]<=start&&path.offsets[covering[0].endPointIndex]>=s.end){
-    // Subtract known provider delay once. Avoid guessing its distribution in a partially covered section.
-    const t=covering[0];attributed.set(t,(attributed.get(t)||0)+length*3.6*(1/s.speed-1/s.normal));continue;
-   }else if(route.knownTrafficDelay===0&&!covering.length)baseline=s.normal;
-   else continue;
-   extra+=Math.max(0,length*3.6*(1/s.speed-1/baseline));
+ // Provider section boundaries are route vertices. Every observation cell
+ // lies entirely on one edge, so its provider coverage is constant.
+ function priceInputs(route, sections) {
+  const entries = [], cases = new Map();
+  if (route?.provider !== 'tomtom') return {entries, cases};
+  const coverageByEdge = new Map();
+  for (const cell of sections) {
+   if (!coverageByEdge.has(cell.index)) {
+    const covering = (route.trafficSections || []).filter(s => s.sectionType === 'TRAFFIC' &&
+     s.startPointIndex <= cell.index && s.endPointIndex > cell.index);
+    let kind = ['none', 'single'][covering.length] || 'ambiguous';
+    if (covering.some(s => s.simpleCategory === 'ROAD_CLOSURE')) kind = 'closed';
+    coverageByEdge.set(cell.index, {kind, group: covering.length === 1 ? covering[0] : null});
+   }
+   const {kind, group} = coverageByEdge.get(cell.index);
+   const speed = group?.effectiveSpeedInKmh, delay = group?.delayInSeconds;
+   const input = [cell.type,cell.speed,cell.normal,kind,
+    Number.isFinite(speed) && speed > 0 ? speed : null,
+    Number.isFinite(delay) && delay >= 0 ? delay : null, route.knownTrafficDelay === 0];
+   const key = JSON.stringify(input);
+   cases.set(key,input);
+   entries.push({cell, key, group});
   }
-  for(const [section,observed]of attributed)extra+=Math.max(0,observed-section.delayInSeconds);
-  return extra;
+  return {entries, cases};
+ }
+ function remainingQuotedDelay(entries, prices, progress, now = Date.now()) {
+  if (!Number.isFinite(progress)) return 0;
+  let seconds = 0;
+  const groups = new Map();
+  for (const {cell, key, group} of entries) {
+   const price = prices.get(key);
+   if (!price || cell.expiresAt <= now || cell.end <= progress) continue;
+   const value = (cell.end - Math.max(cell.start,progress)) * price.secondsPerMetre;
+   if (price.includedSeconds > 0) {
+    if (!groups.has(group)) groups.set(group,{seconds:0, included:price.includedSeconds});
+    groups.get(group).seconds += value;
+   } else seconds += value;
+  }
+  for (const entry of groups.values()) seconds += Math.max(0,entry.seconds-entry.included);
+  return seconds;
  }
  // Preserve a geometry prefix for inexpensive regional reads. The full ID
  // binds the direction, vector road identity and grade before aggregation.
@@ -73,5 +91,5 @@
   }
   return road;
  }
- return {layout,locate,remainingDelay,roadSegment,readRoad};
+ return {layout,locate,priceInputs,remainingQuotedDelay,roadSegment,readRoad};
 });
