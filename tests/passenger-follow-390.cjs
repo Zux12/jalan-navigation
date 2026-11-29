@@ -31,6 +31,13 @@ module.exports=async(page,context,base)=>{
  await page.locator('#passenger-go').click();
  const fresh=()=>page.evaluate(()=>window.__offlineGPSWatch({timestamp:Date.now(),coords:{
   latitude:window.__currentPlace[0],longitude:window.__currentPlace[1],accuracy:8,speed:0,heading:0}}));
+ await page.evaluate(()=>window.__offlineGPSWatch({timestamp:Date.now(),coords:{
+  latitude:window.__currentPlace[0],longitude:window.__currentPlace[1],accuracy:8,speed:25,heading:45}}));
+ await page.waitForFunction(()=>{
+  const base=Math.min(map.getMaxZoom(),JalanNavigationView.zoomLevel(JalanPassengerCamera.getSettings().zoom));
+  return Math.abs(map.getZoom()-(base-Math.log2(1.3)))<.003;
+ });
+ console.log('PASS full-screen basic map camera widens at highway speed');
  await fresh();
  await page.waitForFunction(()=>document.body.classList.contains('passenger-following-location'));
  assert.equal(await page.locator('#jalan-home-report').isVisible(),true);

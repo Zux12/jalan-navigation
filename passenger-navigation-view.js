@@ -6,6 +6,65 @@
  const sanitize=value=>({zoom:percent(value?.zoom,defaults.zoom),tilt:percent(value?.tilt,defaults.tilt)});
  const zoomLevel=value=>14+percent(value,defaults.zoom)*.06;
  const pitch=value=>percent(value,defaults.tilt)*.6;
+ function isCameraTurn({step}){
+  const type=String(step?.maneuver?.type||'').toLowerCase().replaceAll('_',' ');
+  if(step?.junctionType==='ROUNDABOUT'||step?.junctionType==='BIFURCATION')return true;
+  if(/\b(turn|uturn|roundabout|rotary|exit|fork|merge|ramp|keep|bear|sharp)\b/.test(type))return true;
+  if(type==='continue'){
+   const modifier=String(step.maneuver.modifier||'').toLowerCase();
+   return /^(?:(?:slight|sharp) )?(?:left|right)$|^uturn$/.test(modifier)||
+    /^(?:turn|keep|bear|take (?:the )?(?:exit|ramp)|at (?:the )?roundabout)\b/i.test(step.message||'');
+  }
+  return type==='end of road'||type==='use lane'||type==='enter motorway'||type==='enter highway'||type==='enter freeway';
+ }
+ function speedZoomFollower(paint,clock=window){
+  const samples=[];
+  let offset=0,target=0,frame=null,lastFrame=0,closeStep=null,holdUntil=-Infinity;
+  function pause(){
+   if(frame!==null)clock.cancelAnimationFrame(frame);
+   frame=null;target=offset;samples.length=0;closeStep=null;holdUntil=-Infinity;
+  }
+  function tick(time){
+   const dt=Math.max(0,Math.min(time-lastFrame,100));lastFrame=time;
+   offset+=(target-offset)*(1-Math.exp(-dt/330));
+   const settled=Math.abs(target-offset)<.001;
+   if(settled)offset=target;
+   frame=settled?null:clock.requestAnimationFrame(tick);
+   paint(settled);
+  }
+  function aim(next){
+   target=next;
+   if(frame===null&&Math.abs(target-offset)>.0001){
+    lastFrame=clock.performance.now();frame=clock.requestAnimationFrame(tick);
+   }
+  }
+  function feed(speed,time,turn){
+   if(!Number.isFinite(time))return;
+   const previous=samples.at(-1);
+   if(previous&&time<=previous.time)return;
+   if(!Number.isFinite(speed)||speed<0){pause();aim(0);return;}
+   const cutoff=time-5000;
+   if(previous&&previous.time<cutoff){samples.length=0;closeStep=null;holdUntil=-Infinity;}
+   samples.push({time,speed});
+   while(samples.length>1&&samples[1].time<=cutoff)samples.shift();
+   // Integrate only the last five seconds, even when fixes arrive unevenly.
+   const start=Math.max(cutoff,samples[0].time);
+   let area=0;
+   for(let i=1;i<samples.length;i++){
+    const a=samples[i-1],b=samples[i],from=Math.max(a.time,start);
+    const atFrom=a.speed+(b.speed-a.speed)*(from-a.time)/(b.time-a.time);
+    area+=(atFrom+b.speed)/2*(b.time-from);
+   }
+   const mean=time>start?area/(time-start):speed;
+   const close=turn&&(turn.step===closeStep||turn.distanceMeters<=20*mean);
+   closeStep=close?turn.step:null;
+   if(close)holdUntil=time+2500;
+   // Map zoom is logarithmic: 30% more ground is log2(1.30) zoom levels.
+   const fraction=Math.max(0,Math.min(1,(mean*3.6-50)/40));
+   aim(time<holdUntil?0:Math.log2(1+.3*fraction));
+  }
+  return {feed,pause,reset(){pause();offset=target=0;},get offset(){return offset;}};
+ }
  function anchor({height,barTop,vehicleSize=84,gap=12}){
   const y=Math.max(vehicleSize/2,Math.min(height-vehicleSize/2,barTop-vehicleSize/2-gap)),shift=2*y-height;
   return {y,padding:{top:Math.max(0,shift),bottom:Math.max(0,-shift),left:0,right:0}};
@@ -99,5 +158,5 @@
   }
   return {feed,pause,reset,get point(){return shown?.point;}};
  }
- return {defaults,sanitize,zoomLevel,pitch,anchor,rasterOffset,bearingFollower,positionFollower};
+ return {defaults,sanitize,zoomLevel,pitch,isCameraTurn,speedZoomFollower,anchor,rasterOffset,bearingFollower,positionFollower};
 });
