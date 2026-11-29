@@ -16,6 +16,7 @@ module.exports=async function({context,base,root}){
   for(const name of ['lat','lon','geobias'])assert.equal(url.searchParams.has(name),false,'typing never shares current coordinates');
   if(['Slow','Clear','Collapse'].includes(query))await new Promise(resolve=>setTimeout(resolve,900));
   if(query==='Failure')return route.fulfill({status:503,headers,body:'Unavailable'}).catch(()=>{});
+  if(query==='Quota')return route.fulfill({status:429,headers:{...headers,'access-control-expose-headers':'Retry-After','Retry-After':'120'},body:'Limit reached'}).catch(()=>{});
   const branches=[
    result('Q Bistro TTDI',3.15,101.62),result('Q Bistro Cheras',3.10,101.71),
    result('Restoran Zaynas Bistro',3.22,101.73)
@@ -115,6 +116,22 @@ module.exports=async function({context,base,root}){
  await input.dispatchEvent('compositionend');await options.first().waitFor();
  await input.press('ArrowDown');assert.equal(await options.first().getAttribute('aria-selected'),'true');
  await input.press('Enter');assert.equal(await input.inputValue(),'Compose place','keyboard Enter selects the highlighted suggestion');assert.equal(manual,0);
+ await boot();
+ await input.fill('Quota');await input.press('Enter');
+ const limitNotice=page.getByText('TomTom search limit reached. Search is paused; long-press the map to choose a destination, or try again later.');
+ await limitNotice.waitFor();
+ const quotaRequests=requests.length;
+ // Both explicit submission and typing stay local while the provider's retry interval is active.
+ await input.fill('Retry quota');await input.press('Enter');await limitNotice.waitFor();
+ assert.equal(requests.length,quotaRequests);assert.equal(manual,0);
+ await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+31000;});
+ await input.fill('Later quota');await input.press('Enter');await limitNotice.waitFor();
+ assert.equal(requests.length,quotaRequests,'honors Retry-After longer than local 30-second minimum');
+ assert.equal(manual,0,'quota response never silently transmits to Nominatim');
+ await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+120000;});
+ await input.fill('Quota recovered');await input.press('Enter');await options.first().waitFor();
+ assert.match(await options.first().innerText(),/Quota recovered place/);
+ assert.equal(requests.length,quotaRequests+1,'a later deliberate search can recover');
  await boot();await page.evaluate(()=>{const key=document.getElementById('tt-key');key.value='';key.dispatchEvent(new Event('input'));});
  const noKey=requests.length;await input.fill('Manual');await page.waitForTimeout(600);assert.equal(requests.length,noKey,'no key does not silently autocomplete through public Nominatim');assert.equal(manual,0);
  await input.press('Enter');await page.locator('#results button').first().waitFor();assert.equal(manual,1,'explicit Search fallback still works');

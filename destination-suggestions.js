@@ -58,7 +58,13 @@
   url.searchParams.set('countrySet','MY');
   url.searchParams.set('limit','5');
   const response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
-  if(response.status===429)cooldown=Date.now()+30000;
+  if(response.status===429){
+   // 429 can mean rate limiting OR exhausted allowance; never assume a quick recovery.
+   const retry=response.headers.get('Retry-After')?.trim();
+   const now=Date.now();
+   const until=retry&&/^\d+$/.test(retry)?now+Number(retry)*1000:retry?Date.parse(retry):NaN;
+   cooldown=Math.max(cooldown,now+30000,Number.isSafeInteger(until)?until:0);
+  }
   if(!response.ok)throw Error('TomTom suggestions unavailable');
   return normalize(await response.json());
  }
@@ -95,7 +101,7 @@
    :places;
   if(!withGoogle){
    if(tomTomFailed){
-    message(Date.now()<cooldown?'Suggestions are busy. Tap Search or try again shortly.':'Suggestions unavailable. Tap Search to try again.');
+    message(Date.now()<cooldown?'TomTom search limit reached. Search is paused; long-press the map to choose a destination, or try again later.':'Suggestions unavailable. Tap Search to try again.');
    }else{
     cache.set(query.toLowerCase(),{at:Date.now(),places:matching});
     if(cache.size>20)cache.delete(cache.keys().next().value);
@@ -145,7 +151,7 @@
      if(!current())return;
      finished();
      if(matching.length)section.remove();
-     else googleNote(tomTomFailed?'TomTom is unavailable and Google found no matches.':'No matching places found. Try a fuller place name.');
+     else googleNote(Date.now()<cooldown?'TomTom search limit reached and Google found no matches. Long-press the map to choose a destination, or try again later.':tomTomFailed?'TomTom is unavailable and Google found no matches.':'No matching places found. Try a fuller place name.');
     },
     onError:failed,onReady:googleReady
    });
