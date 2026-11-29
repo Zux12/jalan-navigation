@@ -144,7 +144,15 @@ async function main(){
   const about=page.locator('#passenger-about-dialog'),policy=about.getByRole('link',{name:'Privacy & terms'});
   assert.doesNotMatch(await about.innerText(),/Developed by|IgniteInno Ventures/i);
   assert.equal(await about.getByText('Made in Malaysia').isVisible(),true);
-  assert.equal(await about.locator('a').count(),1);
+  // About contains the policy and the two newly added map-data attribution links.
+  assert.equal(await about.locator('a').count(),3);
+  for(const href of ['https://www.openstreetmap.org/copyright','https://openmaptiles.org/']){
+    const attribution=about.locator('#passenger-map-data-credits a[href="'+href+'"]');
+    assert.equal(await attribution.count(),1,'expected one attribution link for '+href);
+    assert.equal(await attribution.isVisible(),true,'attribution visible for '+href);
+    assert.equal(await attribution.getAttribute('target'),'_blank');
+    assert.match(await attribution.getAttribute('rel'),/\bnoopener\b/);
+  }
   assert.equal(await policy.getAttribute('href'),'https://igniteinnov.com/jalan/policy.html?lang=en');
   assert.equal(await policy.getAttribute('target'),'_blank');
   assert.equal(await page.locator('#jalan-home-menu-panel').isVisible(),false);
