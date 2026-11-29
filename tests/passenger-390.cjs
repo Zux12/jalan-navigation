@@ -72,7 +72,18 @@ async function main(){
    const name=new URL(route.request().url()).pathname.split('/').pop();
    return route.fulfill({status:200,contentType:'image/png',body:fs.readFileSync(path.join(leaflet,'images',name))});
   });
+  // Inspect actual browser tile requests without contacting the community tile service.
+  const rasterRequests=[];
+  await page.route(/^https:\/\/(?:[^/]+\.)?tile\.openstreetmap\.org\//,async route=>{
+   const request=route.request(),headers=await request.allHeaders();
+   rasterRequests.push({url:request.url(),referer:headers.referer});
+   return route.abort('blockedbyclient');
+  });
   await page.goto(base+'/index.html?mode=passenger&ios=2',{waitUntil:'load'});
+  assert.ok(rasterRequests.length>0,'CSP allows the canonical raster host');
+  assert.ok(rasterRequests.every(r=>new URL(r.url).origin==='https://tile.openstreetmap.org'&&r.referer===base+'/'),
+   'raster tiles use the canonical host and origin-only Referer, not page query/path');
+  assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('img.leaflet-tile')).every(img=>img.referrerPolicy==='origin')),true);
   await page.locator('#jalan-launch').waitFor({state:'hidden'});
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).visibility),'visible','failed detailed-map dependency releases usable fallback');
   assert.equal(await page.evaluate(()=>document.body.classList.contains('passenger-mode')),true);
