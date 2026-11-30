@@ -199,6 +199,9 @@
    const query=input.value.trim();
    if(query.length>=3)search(query,epoch);
    else if(query)message('Enter at least three characters to search.');
+  }else if(window.JalanPublicConfig?.publicNominatimPreview!==true){
+   event.preventDefault();event.stopImmediatePropagation();
+   if(input.value.trim())message('Text search needs a configured provider. Long-press the map to choose a destination.');
   }
  },true);
  document.getElementById('tt-key')?.addEventListener('input',()=>{cache.clear();cancel();});

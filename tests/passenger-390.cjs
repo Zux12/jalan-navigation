@@ -15,7 +15,7 @@ const serve=(req,res)=>{
  }
  res.writeHead(200,{'content-type':contentTypes[path.extname(name)]||'text/plain',
   'cache-control':'no-store'});
- res.end(path.basename(name)==='jalan-config.js'?"window.JalanPublicConfig=Object.freeze({tomtomBrowserKey:'',appVersion:'4.8.0-test',buildDate:'2026-11-18'});":fs.readFileSync(name));
+ res.end(path.basename(name)==='jalan-config.js'?"window.JalanPublicConfig=Object.freeze({tomtomBrowserKey:'',appVersion:'4.8.0-test',buildDate:'2026-11-18',publicNominatimPreview:true});":fs.readFileSync(name));
 };
 async function main(){
  const server=http.createServer(serve);

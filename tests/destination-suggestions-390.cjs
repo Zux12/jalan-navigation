@@ -134,7 +134,11 @@ module.exports=async function({context,base,root}){
  assert.equal(requests.length,quotaRequests+1,'a later deliberate search can recover');
  await boot();await page.evaluate(()=>{const key=document.getElementById('tt-key');key.value='';key.dispatchEvent(new Event('input'));});
  const noKey=requests.length;await input.fill('Manual');await page.waitForTimeout(600);assert.equal(requests.length,noKey,'no key does not silently autocomplete through public Nominatim');assert.equal(manual,0);
- await input.press('Enter');await page.locator('#results button').first().waitFor();assert.equal(manual,1,'explicit Search fallback still works');
+ await input.press('Enter');await page.getByText('Text search needs a configured provider. Long-press the map to choose a destination.').waitFor();
+ assert.equal(manual,0,'no-key explicit submit stays local while provider authorization is absent');
+ // Opt-in is fixture-only; never enable the public demo in served config without approval.
+ await page.evaluate(()=>{window.JalanPublicConfig={...window.JalanPublicConfig,publicNominatimPreview:true};});
+ await input.press('Enter');await page.locator('#results button').first().waitFor();assert.equal(manual,1,'explicit enabled preview can use the intercepted fixture');
  // The native shell handles permission. Exercise the web handoff through real search and route controls.
  await page.addInitScript(()=>{
    let permission='denied';
