@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- GitHub Pages cannot set response CSP headers; this meta policy blocks unlisted client origins. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://unpkg.com https://*.tile.openstreetmap.org https://api.tomtom.com https://maps.gstatic.com https://maps.googleapis.com https://lh3.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:; connect-src 'self' https://api.met.no https://tiles.openfreemap.org https://api.tomtom.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://mterm2026-559f9bf571b5.herokuapp.com https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; worker-src 'self' blob:; frame-src 'none'; upgrade-insecure-requests" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://unpkg.com https://tile.openstreetmap.org https://api.tomtom.com https://maps.gstatic.com https://maps.googleapis.com https://lh3.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:; connect-src 'self' https://api.met.no https://tiles.openfreemap.org https://api.tomtom.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://mterm2026-559f9bf571b5.herokuapp.com https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; worker-src 'self' blob:; frame-src 'none'; upgrade-insecure-requests" />
   <link rel="preload" href="fonts/DancingScript.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="stylesheet" href="passenger-launch.css?v=5" />
-  <script src="passenger-language-copy.js?v=destination-route2"></script>
+  <script src="passenger-language-copy.js?v=destination-route2-optin2-preview2"></script>
   <script src="passenger-language.js?v=1"></script>
   <script src="passenger-launch.js?v=map-only-zoom1"></script>
   <meta name="theme-color" content="#ffffff" />
@@ -19,16 +19,16 @@
   <link rel="manifest" href="passenger.webmanifest?v=2" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/jalan-touch-180.png?v=1" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/jalan-32.png?v=1" />
-  <link rel="stylesheet" href="destination-suggestions.css?v=5" />
+  <link rel="stylesheet" href="destination-suggestions.css?v=6-google-heading" />
   <title>JALAN 4.8.0 — Testing</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="style.css?v=4-7-1" />
-  <link rel="stylesheet" href="passenger.css?v=offline1" />
-  <link rel="stylesheet" href="passenger-home-sheet.css?v=search-keyboard2" />
-  <link rel="stylesheet" href="passenger-menu-dialogs.css?v=8" />
+  <link rel="stylesheet" href="passenger.css?v=offline1-status2" />
+  <link rel="stylesheet" href="passenger-home-sheet.css?v=search-keyboard2-credit3" />
+  <link rel="stylesheet" href="passenger-menu-dialogs.css?v=9" />
   <link rel="stylesheet" href="passenger-vehicle-icons.css?v=vehicle-recents1" />
   <link rel="stylesheet" href="passenger-reporting.css?v=community2" />
-  <link rel="stylesheet" href="passenger-route-sheet.css?v=nearby-traffic1" />
+  <link rel="stylesheet" href="passenger-route-sheet.css?v=nearby-traffic1-preview1" />
   <link rel="stylesheet" href="passenger-weather.css?v=icons34" />
   <link rel="stylesheet" href="passenger-journey-sheet.css?v=3" />
   <link rel="stylesheet" href="jalan-kl-preview.css?v=3a1">
@@ -65,7 +65,7 @@
     <div id="passenger-route-list" class="passenger-route-list" aria-live="polite"></div>
     <small id="passenger-safety-note">Passenger-only · experimental 2.5D preview, not verified driving guidance. The driver must not operate this screen.</small>
     <div class="passenger-route-actions">
-      <button id="passenger-go" class="passenger-go" type="button" aria-description="Starts after seven seconds without interaction. Interacting resets the wait."><span id="passenger-go-fill" aria-hidden="true"></span><span class="passenger-go-label">Go</span></button>
+      <button id="passenger-go" class="passenger-go" type="button" aria-description="Starts after seven seconds without interaction. Interacting resets the wait."><span id="passenger-go-fill" aria-hidden="true"></span><span class="passenger-go-label">Go — Passenger Preview</span></button>
       <button id="passenger-route-cancel" type="button">Cancel</button>
     </div>
     </div>
@@ -291,7 +291,7 @@
   <script src="passenger-station-route.js?v=1"></script>
   <script src="passenger-pin-route.js?v=lane-guidance1"></script>
   <script src="passenger-route-display.js?v=smooth-trail1"></script>
-  <script src="app.js?v=destination-route2"></script>
+  <script src="app.js?v=destination-route2-raster1-provider-hold1"></script>
   <script src="comparison.js?v=4-2"></script>
   <script src="traffic-test.js?v=4-2"></script>
   <script src="jalan-config.js?v=3"></script>
@@ -326,22 +326,22 @@
   <script src="passenger-connectivity.js?v=1"></script>
   <script src="passenger-route-traffic.js?v=community1"></script>
   <script src="passenger-saved-places.js?v=2-lang1"></script>
-  <script src="passenger-home-sheet.js?v=search-keyboard2"></script>
+  <script src="passenger-home-sheet.js?v=search-keyboard2-optin2-tilt1"></script>
   <script src="destination-match.js?v=2"></script>
   <script src="google-place-search.js?v=destination-route2"></script>
-  <script src="destination-suggestions.js?v=search-layout1"></script>
-  <script src="passenger-menu-dialogs.js?v=about3"></script>
+  <script src="destination-suggestions.js?v=quota-retry1-provider-hold1"></script>
+  <script src="passenger-menu-dialogs.js?v=about4"></script>
   <script src="passenger-route-sheet.js?v=2-avoid1"></script>
   <script src="passenger-gps-status.js?v=3-road1"></script>
   <script src="passenger-speed-limit.js?v=3"></script>
   <script src="passenger-journey-model.js?v=2"></script>
-  <script src="passenger-journey-sheet.js?v=weather1"></script>
+  <script src="passenger-journey-sheet.js?v=weather1-credit1"></script>
   <script src="passenger-toll-choices.js?v=stations1"></script>
   <script src="passenger-route-start.js?v=iphone-location1"></script>
-  <script src="passenger-vector-map.js?v=smooth-trail1"></script>
+  <script src="passenger-vector-map.js?v=smooth-trail1-preview1"></script>
   <script src="community-flow-model.js?v=2"></script>
-  <script src="passenger-community-flow.js?v=3"></script>
-  <script src="passenger-reporting.js?v=nearby-trip-default"></script>
+  <script src="passenger-community-flow.js?v=8-consent-quotes"></script>
+  <script src="passenger-reporting.js?v=nearby-optin3"></script>
   <script src="passenger-pin.js?v=stations1"></script>
   <script src="passenger-station-data.js?v=station-coverage1"></script>
   <script src="passenger-station-planner.js?v=station-pins2"></script>

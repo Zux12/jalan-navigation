@@ -36,6 +36,8 @@
 #passenger-app-version { margin:2px 0 0; font-size:.9375rem; color:#546475; }
 .jalan-about-description { margin:20px 0 14px; color:#374b61; font-size:.875rem; text-align:justify; }
 .jalan-about-origin { display:flex; align-items:center; gap:8px; margin:8px 0 5px; font-size:.9375rem; }
+#passenger-map-data-credits { margin:8px 0 0; font:12px/1.5 system-ui; color:#374b61; }
+#passenger-map-data-credits a { color:inherit; text-decoration:underline; }
 #passenger-policy { display:inline-flex; min-height:44px; align-items:center; color:#075fb4; text-underline-offset:.2em; }
 #passenger-about-ok { display:block; margin:6px 0 0; min-height:50px; }
 #passenger-policy:focus-visible { outline:3px solid #2478c3; outline-offset:2px; }

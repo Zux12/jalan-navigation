@@ -142,8 +142,8 @@ async function main(){
   });
   await page.locator('#jalan-launch').waitFor({state:'hidden'});
   await page.waitForTimeout(550);
-  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,false],['b',true,false],['c',true,false],['b',true,false],['a',true,false]],
-    'the separate OpenMapTiles credit is the only link on the vector map');
+  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,true],['b',true,true],['c',true,true],['b',true,true],['a',true,true]],
+    'both vector schema and OSM data credits are visible in the startup window');
   assert.equal(await page.locator('#jalan-home-sheet').getAttribute('data-state'),'a','an early map touch cancels the opening lift');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).visibility),'visible','reveal only after native renderer ready');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).transform),'none');
@@ -220,6 +220,12 @@ async function main(){
   await page.evaluate(()=>map.removeLayer(window.__widthLine));
   console.log('PASS blue route keeps the same width across 28px and 7px streets and scales with zoom in both directions');
   await page.evaluate(routeFixture);
+  assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Pergi — Pratonton Penumpang');
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Go — Passenger Preview');
+  assert.equal(await page.evaluate(()=>window.__widthMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'native passenger preview uses flat building footprints');
   await page.locator('#passenger-route-list button').nth(1).tap();
   assert.equal(await page.locator('#passenger-route-list button').nth(1).getAttribute('aria-pressed'),'true');
   // At 90 km/h this turn starts just beyond the 20-second approach window.
@@ -369,6 +375,12 @@ async function main(){
   await page.locator('#passenger-navigation-settings>summary').click();
   assert.equal(await page.locator('#passenger-nav-zoom').inputValue(),'80');
   assert.equal(await page.locator('#passenger-nav-tilt').inputValue(),'100');
+  const tiltLabel=page.locator('label[for="passenger-nav-tilt"]');
+  assert.match(await tiltLabel.innerText(),/2\.5D tilt/);
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('Kecondongan 2.5D'));
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('2.5D tilt'));
   // Rendering several frames on a slow GPU can age out the earlier GPS fix.
   // Navigation zoom settings recenter only with a fresh measured location.
   await page.evaluate(fix);
@@ -811,12 +823,46 @@ async function main(){
    const gl=window.__trailMap;
    return gl&&gl.queryRenderedFeatures(gl.project([101.68698,3.139085]),{layers:['jalan-travelled-line']}).length>0;
   });
+  assert.equal(await live.evaluate(()=>window.__trailMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'live basemap has no visible building extrusion in passenger preview');
   const trail=await live.evaluate(()=>{
    const line=Object.values(map._layers).find(x=>x.options?.className==='jalan-travelled-route');
    return {color:line.options.color,last:line.getLatLngs().at(-1),end:JalanGPS.getState().route.geometry.coordinates.at(-1)};
   });
   assert.equal(trail.color,'#8293aa');assert.ok(trail.last.lng<trail.end[0],'travelled colour stops before the destination');
-  await live.screenshot({path:path.join(artifacts,'vector-travelled-route.png')});
+  // This required live-WebGL capture has timed out intermittently after the
+  // rendered-trail assertions. Observe compositor inputs without stopping
+  // the renderer, changing the capture timeout, or bypassing the assertion.
+  await live.evaluate(()=>{
+   const gl=window.__trailMap,counts={render:0,idle:0,sourcedata:0,error:0};
+   const handlers=Object.keys(counts).map(type=>{
+    const handler=()=>{counts[type]++;};gl.on(type,handler);return [type,handler];
+   });
+   window.__trailCaptureProbe={
+    snapshot:()=>({counts:{...counts},loaded:gl.loaded(),moving:gl.isMoving(),
+     tilesLoaded:gl.areTilesLoaded(),styleLoaded:gl.isStyleLoaded(),
+     canvas:{width:gl.getCanvas().width,height:gl.getCanvas().height},
+     visibility:document.visibilityState,fonts:document.fonts.status}),
+    dispose:()=>handlers.forEach(([type,handler])=>gl.off(type,handler))
+   };
+  });
+  console.log('TRAIL CAPTURE BEFORE',JSON.stringify(await live.evaluate(()=>window.__trailCaptureProbe.snapshot())));
+  try{
+   await live.screenshot({path:path.join(artifacts,'vector-travelled-route.png')});
+  }catch(captureError){
+   // Bound secondary diagnostics independently; never replace the original
+   // capture failure with a secondary renderer/evaluation failure.
+   let diagnosticTimer;
+   try{
+    const snapshot=await Promise.race([
+     live.evaluate(()=>window.__trailCaptureProbe.snapshot()),
+     new Promise((_,reject)=>{diagnosticTimer=setTimeout(()=>reject(new Error('probe evaluation timeout')),5000);})
+    ]);
+    console.error('TRAIL CAPTURE FAILURE',JSON.stringify(snapshot));
+   }catch(probeError){console.error('TRAIL CAPTURE PROBE UNAVAILABLE',probeError.message);}
+   finally{clearTimeout(diagnosticTimer);}
+   throw captureError;
+  }
+  await live.evaluate(()=>{window.__trailCaptureProbe.dispose();delete window.__trailCaptureProbe;});
   // The real continuous-GPS controller emits this after a successful atomic
   // off-route route swap; old geometry must disappear before the next fix.
   await live.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:route-change',{detail:{reason:'off-route'}})));
@@ -838,6 +884,9 @@ async function main(){
   assert.equal(await live.locator('#jalan-home-menu-panel a[href*="openstreetmap.org"],#jalan-home-menu-panel a[href*="openmaptiles.org"],#jalan-home-menu-panel a[href*="openfreemap.org"]').count(),0,'the open guidance menu contains no map credits');
   await live.locator('#passenger-about').click();
   assert.equal(await live.locator('#passenger-policy').isVisible(),true);
+  const aboutCredits=live.locator('#passenger-map-data-credits');
+  assert.equal(await aboutCredits.locator('a[href="https://www.openstreetmap.org/copyright"]').isVisible(),true);
+  assert.equal(await aboutCredits.locator('a[href="https://openmaptiles.org/"]').isVisible(),true);
   assert.equal(await live.evaluate(()=>JalanGPS.getState().active),true,'guidance stays active under About');
   await live.locator('#passenger-about-ok').click();
   assert.equal(await live.locator('#jalan-home-menu-panel').isVisible(),false);
@@ -855,9 +904,17 @@ async function main(){
   console.log('PASS: native WebGL map, GPS projection, gestures, report zoom, traffic lifecycle, graphics and post-style tile-outage fallback, live OpenFreeMap');
  }catch(error){
   if(currentPage&&!currentPage.isClosed()){
-   await currentPage.screenshot({path:path.join(artifacts,'vector-failure.png')});
-   console.error('Renderer state:',await currentPage.evaluate(()=>({state:window.JalanVectorMap?.getState(),
-    message:document.getElementById('jalan-map-status')?.textContent})));
+   try{await currentPage.screenshot({path:path.join(artifacts,'vector-failure.png'),timeout:5000});}
+   catch(secondary){console.error('Failure artifact unavailable:',secondary.message);}
+   let diagnosticTimer;
+   try{
+    console.error('Renderer state:',await Promise.race([
+     currentPage.evaluate(()=>({state:window.JalanVectorMap?.getState(),
+      message:document.getElementById('jalan-map-status')?.textContent})),
+     new Promise((_,reject)=>{diagnosticTimer=setTimeout(()=>reject(new Error('renderer state timeout')),5000);})
+    ]));
+   }catch(secondary){console.error('Renderer state unavailable:',secondary.message);}
+   finally{clearTimeout(diagnosticTimer);}
   }
   throw error;
  }finally{await browser.close();server.close();}
