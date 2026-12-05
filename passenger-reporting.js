@@ -6,7 +6,7 @@
  const icon=type=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+icons[type]+'</svg>';
  const random=()=>{const b=new Uint8Array(24);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');};
  let actor;try{actor=localStorage.getItem('jalan-report-actor-v1');}catch{}if(!/^[a-zA-Z0-9_-]{20,80}$/.test(actor||'')){actor=random();try{localStorage.setItem('jalan-report-actor-v1',actor);}catch{}}
- let nearbyConsent=false,submissionId=random(),journey=random(),selected=null,events=[],own=new Set(),asked=new Set(),lastFix=null,prompt=null,promptTimer=null,pending=false,pollAt=0,inflight=null,requestEpoch=0;
+ let nearbyConsent=false,submissionId=random(),journey=random(),selected=null,events=[],own=new Set(),asked=new Set(),lastFix=null,prompt=null,promptTimer=null,pending=false,pollAt=0,inflight=null,requestEpoch=0,responseController=null;
  const layer=L.layerGroup().addTo(map),dialog=document.createElement('dialog');dialog.id='passenger-report-dialog';dialog.className='jalan-menu-dialog jalan-report-dialog';dialog.setAttribute('aria-labelledby','passenger-report-title');
  dialog.innerHTML='<h2 id="passenger-report-title">Report road event</h2><div id="passenger-report-categories" class="jalan-report-categories"></div><p id="passenger-report-status" role="status"></p><div class="jalan-report-actions"><button type="button" id="passenger-report-cancel">Cancel</button><button type="button" id="passenger-report-submit" class="jalan-dialog-ok" disabled>Submit</button></div>';
  const card=document.createElement('section');card.id='passenger-report-confirm';card.hidden=true;card.setAttribute('aria-label','Confirm road report');card.innerHTML='<div id="passenger-report-confirm-title" role="status"></div><p>Can you see it?</p><div class="jalan-report-actions"><button type="button" data-answer="still">Still there</button><button type="button" data-answer="cleared">Cleared</button></div><button type="button" id="passenger-report-dismiss" aria-label="Dismiss report confirmation">✕</button>';
@@ -79,7 +79,21 @@
  function paint(){events=events.filter(e=>P.alive(e));layer.clearLayers();for(const e of events){if(!P.types[e.type]||!P.coord(e.position))continue;const marker=L.marker([e.position[1],e.position[0]],{icon:L.divIcon({className:'jalan-community-report-pin',html:icon(e.type),iconSize:[36,36],iconAnchor:[18,18]}),title:P.reportLabel(e.type,e.trafficSeverity)+' · reported by '+e.contributors+' user'+(e.contributors===1?'':'s')}).addTo(layer);const label=document.createElement('span');label.textContent=P.reportLabel(e.type,e.trafficSeverity)+' · '+e.contributors+' report'+(e.contributors===1?'':'s');marker.bindTooltip(label);}}
  function hideCard(){card.hidden=true;prompt=null;clearTimeout(promptTimer);}
  $('passenger-report-dismiss').onclick=hideCard;
- for(const button of card.querySelectorAll('[data-answer]'))button.onclick=async()=>{if(!prompt)return;const event=prompt;hideCard();try{const fix=await capture();const result=await api('/respond',{id:event.id,actor,journey,answer:button.dataset.answer,...fix});upsert(result.event);tell(button.dataset.answer==='cleared'?'Thanks. Your cleared response was recorded.':'Thanks. The report timer was refreshed.');}catch(e){tell('Response not saved: '+e.message);}};
+ for(const button of card.querySelectorAll('[data-answer]'))button.onclick=async()=>{
+  if(!prompt||responseController||!nearbyConsent||document.hidden||!window.JalanGPS?.getState?.().active)return;
+  const event=prompt,trip=journey,epoch=requestEpoch,answer=button.dataset.answer,controller=new AbortController();
+  responseController=controller;hideCard();
+  // GPS capture can outlive consent, guidance or the report itself.
+  const current=()=>responseController===controller&&!controller.signal.aborted&&epoch===requestEpoch&&
+   nearbyConsent&&!document.hidden&&window.JalanGPS?.getState?.().active&&journey===trip&&P.alive(event);
+  try{
+   const fix=await capture();if(!current())return;
+   const result=await api('/respond',{id:event.id,actor,journey:trip,answer,...fix},controller);
+   if(!current())return;
+   upsert(result.event);tell(answer==='cleared'?'Thanks. Your cleared response was recorded.':'Thanks. The report timer was refreshed.');
+  }catch(e){if(current())tell('Response not saved: '+e.message);}
+  finally{if(responseController===controller)responseController=null;}
+ };
  function routeItems(){const state=window.JalanGPS?.getState?.(),line=state?.route?.geometry?.coordinates;if(!line)return [];return events.filter(e=>P.alive(e)).flatMap(e=>{const match=P.routeMatch(e,line);
    if(match&&e.type==='traffic'){
     const shape=window.JalanFlowModel.layout(state.route);
@@ -95,7 +109,7 @@
     }
    }
    return match?[{...e,routeAlong:match.along,routeTotal:match.total}]:[];});}
- function checkCard(fix){if(!nearbyConsent){hideCard();return;}if(prompt){if(!P.alive(prompt)||!fix||!P.sameRoad(prompt.road,fix.road)||P.delta(prompt.heading,fix.heading)>40||P.distance(prompt.position,fix.position)>150)hideCard();return;}
+ function checkCard(fix){if(!nearbyConsent||responseController){hideCard();return;}if(prompt){if(!P.alive(prompt)||!fix||!P.sameRoad(prompt.road,fix.road)||P.delta(prompt.heading,fix.heading)>40||P.distance(prompt.position,fix.position)>150)hideCard();return;}
   if(!fix||document.hidden||dialog.open||document.body.classList.contains('passenger-modal-open')||!$('jalan-home-menu-panel').classList.contains('hidden')||!window.JalanGPS?.getState?.().active||Date.now()-fix.at>10000||!P.heading(fix.heading)||!P.road(fix.road))return;
   const line=window.JalanGPS.getState().route?.geometry?.coordinates,current=P.project(fix.position,line);if(!current||current.offset>25||P.delta(current.heading,fix.heading)>40)return;
   const candidate=routeItems().filter(e=>!own.has(e.id)&&!asked.has(e.id)&&P.sameRoad(e.road,fix.road)).map(e=>({...e,ahead:e.routeAlong-current.along})).filter(e=>e.ahead>=0&&e.ahead<=50).sort((a,b)=>a.ahead-b.ahead)[0];
@@ -104,7 +118,7 @@
   promptTimer=setTimeout(hideCard,10000);
  }
  async function poll(){if(!nearbyConsent||!window.JalanGPS?.getState?.().active||document.hidden||inflight||!lastFix||Date.now()-lastFix.at>10000||Date.now()-pollAt<30000)return;pollAt=Date.now();const epoch=requestEpoch,controller=new AbortController(),request={controller};inflight=request;try{const result=await api('/nearby',{position:lastFix.position},controller);if(epoch!==requestEpoch||!nearbyConsent||!window.JalanGPS?.getState?.().active)return;const localOwn=events.filter(e=>own.has(e.id)&&P.alive(e)&&P.distance(e.position,lastFix.position)>20000);events=Array.isArray(result.events)?result.events.filter(e=>P.alive(e)&&P.types[e.type]&&P.coord(e.position)):[];for(const e of localOwn)if(!events.some(x=>x.id===e.id))events.push(e);paint();window.dispatchEvent(new Event('jalan:community-reports'));checkCard(lastFix);}catch{ /* Reading failures never invent an empty/cleared confirmation. Expiry remains local. */ }finally{if(inflight===request)inflight=null;}}
- function cancelNearby(){requestEpoch++;inflight?.controller.abort();inflight=null;}
+ function cancelNearby(){requestEpoch++;inflight?.controller.abort();inflight=null;responseController?.abort();responseController=null;}
  function clearFix(){lastFix=null;hideCard();cancelNearby();}
  function revokeNearby(){nearbyConsent=false;nearbyToggle.checked=false;clearFix();events=events.filter(e=>own.has(e.id));paint();window.dispatchEvent(new Event('jalan:community-reports'));}
  // Nearby lookup transfers precise GPS coordinates in a POST body. It is an

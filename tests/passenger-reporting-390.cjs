@@ -122,6 +122,26 @@ module.exports=async(browser,base,root)=>{
  assert.equal(await page.locator('#passenger-report-toast').isVisible(),false,'old toast does not cover confirmation');
  await page.screenshot({path:path.join(root,'test-artifacts/passenger-report-confirm.png')});
  await page.waitForTimeout(10200);assert.equal(await page.locator('#passenger-report-confirm').isVisible(),false);assert.equal(responses.length,1,'timeout sends no vote');
+ // A report answer must not transmit a newly captured location after nearby consent is revoked.
+ await page.evaluate(()=>{window.__reportFixtureActive=false;document.getElementById('passenger-go').dispatchEvent(new Event('click'));window.__reportFixtureActive=true;});
+ await move(101.68864);assert.equal(await page.locator('#passenger-report-confirm').isVisible(),true);
+ await page.evaluate(()=>{
+  const geo=navigator.geolocation,original=geo.getCurrentPosition,fetchOriginal=window.fetch;
+  window.__lateResponseAttempts=0;
+  window.fetch=(url,...args)=>{if(String(url).endsWith('/respond'))window.__lateResponseAttempts++;return fetchOriginal(url,...args);};
+  geo.getCurrentPosition=ok=>{window.__finishReportFix=()=>{geo.getCurrentPosition=original;ok({timestamp:Date.now(),coords:{longitude:window.__reportPosition[0],latitude:window.__reportPosition[1],accuracy:8,heading:90,speed:5}});};};
+  window.__restoreReportFetch=()=>{window.fetch=fetchOriginal;};
+ });
+ await page.locator('[data-answer=cleared]').click();
+ assert.equal(await page.evaluate(()=>typeof window.__finishReportFix),'function','answer is awaiting a fresh GPS callback');
+ await page.evaluate(async()=>{
+  const box=document.getElementById('passenger-nearby-consent');box.checked=false;box.dispatchEvent(new Event('change',{bubbles:true}));
+  window.__finishReportFix();
+  await Promise.resolve();await Promise.resolve();
+ });
+ assert.equal(await page.evaluate(()=>window.__lateResponseAttempts),0,'revoked consent prevents even an attempted response POST');
+ assert.equal(responses.length,1,'late callback sends no vote');
+ await page.evaluate(()=>window.__restoreReportFetch());
  await page.evaluate(()=>document.getElementById('jalan-home-report').click());await page.locator('[data-type=hazard]').click();await page.evaluate(()=>window.__reportAccuracy=200);const count=submissions.length;
  await page.locator('#passenger-report-submit').click();await page.waitForFunction(()=>document.getElementById('passenger-report-status').textContent.includes('Could not confirm submission'));
  assert.equal(submissions.length,count,'poor GPS cannot submit');await page.keyboard.press('Escape');assert.equal(await page.locator('#passenger-report-dialog').isVisible(),false);
