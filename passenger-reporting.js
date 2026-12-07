@@ -56,25 +56,49 @@
   if(heading===null&&P.heading(gps?.vehicleHeading)&&gps.gpsFixAgeMs<=10000)heading=gps.vehicleHeading;
   resolve({position,accuracy:c.accuracy,heading,fixAt:fix.timestamp,road:window.JalanVectorMap?.getReportRoad?.(position,heading)||null});
  },()=>reject(Error('Could not get your location. Allow location access and retry.')),{enableHighAccuracy:true,maximumAge:0,timeout:10000});});}
- async function sendReport(choice,id,fix){
+ async function sendReport(choice,id,fix,controller){
   const segment=choice.type==='traffic'?window.JalanCommunityFlow?.match(fix.position,fix.road):null;
-  const result=await api('/submit',{...choice,actor,submissionId:id,...fix,...(segment?{segment}:{})});
+  const result=await api('/submit',{...choice,actor,submissionId:id,...fix,...(segment?{segment}:{})},controller);
+  if(controller.signal.aborted)throw Error('Report was not confirmed; please retry.');
   if(!result.event||!P.alive(result.event))throw Error('Report was not confirmed by the server.');
   own.add(result.event.id);upsert(result.event);return result;
  }
- let slowdownPending=false;
+ let slowdownPending=false,manualController=null,slowdownController=null;
+ // One-shot report consent is independent of passive sharing, but a pending
+ // capture must not start an upload after the page or journey has been exited.
+ function cancelExplicitReports(){
+  if(manualController){
+   manualController.abort();manualController=null;pending=false;
+   submit.disabled=!selected;$('passenger-report-cancel').disabled=false;
+   status.textContent='Submission interrupted. An already received report may still be saved; retry to confirm.';
+  }
+  if(slowdownController){slowdownController.abort();slowdownController=null;slowdownPending=false;}
+ }
  async function reportSlowdown(){
   if(slowdownPending||!window.JalanGPS?.getState?.().active||document.hidden)return;
-  slowdownPending=true;
-  try{const trip=journey,fix=await capture();
-   if(!window.JalanGPS.getState().active||journey!==trip||document.hidden)return;
+  const controller=new AbortController(),trip=journey;
+  slowdownPending=true;slowdownController=controller;
+  const current=()=>slowdownController===controller&&!document.hidden&&window.JalanGPS?.getState?.().active&&journey===trip;
+  try{const fix=await capture();if(!current())return;
    const flow=window.JalanCommunityFlow?.condition();
-   await sendReport({type:'traffic',...(P.trafficLevels.includes(flow?.type)?{trafficSeverity:flow.type}:{})},random(),fix);
-   tell('Traffic report sent.');
-  }catch{tell('Traffic report could not be confirmed. Please try again from Report.');}
-  finally{slowdownPending=false;}
+   await sendReport({type:'traffic',...(P.trafficLevels.includes(flow?.type)?{trafficSeverity:flow.type}:{})},random(),fix,controller);
+   if(current())tell('Traffic report sent.');
+  }catch{if(current())tell('Traffic report could not be confirmed. Please try again from Report.');}
+  finally{if(slowdownController===controller){slowdownController=null;slowdownPending=false;}}
  }
- submit.onclick=async()=>{if(pending||!selected)return;pending=true;submit.disabled=true;$('passenger-report-cancel').disabled=true;status.textContent='Getting your current location…';try{const fix=await capture();status.textContent='Submitting report…';const result=await sendReport(selected,submissionId,fix);dialog.close();tell(result.merged?'Added your report to the existing event.':'Report submitted. Icon placed at your location.');}catch(e){status.textContent='Could not confirm submission: '+(e.message||'Please try again.');}finally{pending=false;submit.disabled=!selected;$('passenger-report-cancel').disabled=false;}};
+ submit.onclick=async()=>{
+  if(pending||!selected||!dialog.open||document.hidden)return;
+  const controller=new AbortController(),choice=selected,id=submissionId;
+  manualController=controller;pending=true;submit.disabled=true;$('passenger-report-cancel').disabled=true;
+  const current=()=>manualController===controller&&dialog.open&&!document.hidden;
+  status.textContent='Getting your current location…';
+  try{const fix=await capture();if(!current())return;
+   status.textContent='Submitting report…';const result=await sendReport(choice,id,fix,controller);
+   if(!current())return;
+   dialog.close();tell(result.merged?'Added your report to the existing event.':'Report submitted. Icon placed at your location.');
+  }catch(e){if(current())status.textContent='Could not confirm submission: '+(e.message||'Please try again.');}
+  finally{if(manualController===controller){manualController=null;pending=false;submit.disabled=!selected;$('passenger-report-cancel').disabled=false;}}
+ };
  function upsert(event){events=events.filter(e=>e.id!==event.id);if(P.alive(event))events.push(event);paint();window.dispatchEvent(new Event('jalan:community-reports'));}
  function paint(){events=events.filter(e=>P.alive(e));layer.clearLayers();for(const e of events){if(!P.types[e.type]||!P.coord(e.position))continue;const marker=L.marker([e.position[1],e.position[0]],{icon:L.divIcon({className:'jalan-community-report-pin',html:icon(e.type),iconSize:[36,36],iconAnchor:[18,18]}),title:P.reportLabel(e.type,e.trafficSeverity)+' · reported by '+e.contributors+' user'+(e.contributors===1?'':'s')}).addTo(layer);const label=document.createElement('span');label.textContent=P.reportLabel(e.type,e.trafficSeverity)+' · '+e.contributors+' report'+(e.contributors===1?'':'s');marker.bindTooltip(label);}}
  function hideCard(){card.hidden=true;prompt=null;clearTimeout(promptTimer);}
@@ -134,10 +158,11 @@
  $('passenger-go').addEventListener('click',()=>{if(!window.JalanGPS?.getState?.().active){journey=random();asked=new Set();}},{capture:true});
  window.addEventListener('jalan:journey-start',clearFix);
  window.addEventListener('jalan:free-location',event=>{const d=event.detail||{},position=Array.isArray(d.point)?[d.point[1],d.point[0]]:null;if(!P.coord(position)||!Number.isFinite(d.accuracy)||d.accuracy<0||d.accuracy>35||!Number.isFinite(d.timestamp)||d.timestamp>Date.now()||Date.now()-d.timestamp>10000){clearFix();return;}lastFix={position,heading:P.heading(d.heading)?d.heading:null,accuracy:d.accuracy,at:d.timestamp,road:null};poll();});
- window.addEventListener('jalan:journey-stop',revokeNearby);
- window.addEventListener('jalan:route-cleared',revokeNearby);
- window.addEventListener('pagehide',revokeNearby);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){clearFix();}});
+ function exitReports(){cancelExplicitReports();revokeNearby();}
+ window.addEventListener('jalan:journey-stop',exitReports);
+ window.addEventListener('jalan:route-cleared',exitReports);
+ window.addEventListener('pagehide',exitReports);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelExplicitReports();clearFix();}});
  setInterval(()=>{if(events.some(e=>!P.alive(e))){paint();window.dispatchEvent(new Event('jalan:community-reports'));}if(prompt&&!P.alive(prompt))hideCard();if(lastFix&&Date.now()-lastFix.at>10000)hideCard();poll();},5000);
  window.JalanCommunityReports={reportSlowdown,getEvents:()=>events.filter(e=>P.alive(e)).map(e=>({...e})),routeItems,icon};
 })();

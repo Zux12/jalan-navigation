@@ -172,6 +172,36 @@ module.exports=async(browser,base,root)=>{
  await page.waitForFunction(()=>!document.getElementById('passenger-report-dialog').open);
  assert.equal(submissions.at(-1).type,'traffic');assert.equal(submissions.at(-1).trafficSeverity,'heavy');
  assert.equal(await page.locator('.jalan-community-report-pin[title*="Heavy Traffic Jam"]').count(),1);
+ // Hold the GPS callback across an explicit lifecycle cancellation.
+ const holdSubmitFix=()=>page.evaluate(()=>{
+  const geo=navigator.geolocation,original=geo.getCurrentPosition,fetchOriginal=window.fetch;
+  window.__lateSubmitAttempts=0;
+  window.fetch=(url,...args)=>{if(String(url).endsWith('/submit'))window.__lateSubmitAttempts++;return fetchOriginal(url,...args);};
+  geo.getCurrentPosition=ok=>{window.__finishSubmitFix=()=>{geo.getCurrentPosition=original;ok({timestamp:Date.now(),coords:{longitude:window.__reportPosition[0],latitude:window.__reportPosition[1],accuracy:8,heading:90,speed:5}});};};
+  window.__restoreSubmitFetch=()=>{window.fetch=fetchOriginal;delete window.__finishSubmitFix;};
+ });
+ const releaseSubmitFix=()=>page.evaluate(async()=>{window.__finishSubmitFix();await Promise.resolve();await Promise.resolve();});
+ const acceptedCount=submissions.length;
+ await holdSubmitFix();
+ await page.evaluate(()=>{window.__reportFixtureActive=true;void JalanCommunityReports.reportSlowdown();});
+ assert.equal(await page.evaluate(()=>typeof window.__finishSubmitFix),'function');
+ await page.evaluate(()=>{window.__reportFixtureActive=false;window.dispatchEvent(new Event('jalan:journey-stop'));});
+ await releaseSubmitFix();
+ assert.equal(await page.evaluate(()=>window.__lateSubmitAttempts),0,'stopped trip cannot start a delayed slowdown upload');
+ assert.equal(submissions.length,acceptedCount);
+ await page.evaluate(()=>window.__restoreSubmitFetch());
+ await page.evaluate(()=>document.getElementById('jalan-home-report').click());
+ await page.locator('[data-type=hazard]').click();
+ await holdSubmitFix();
+ await page.locator('#passenger-report-submit').click();
+ assert.equal(await page.evaluate(()=>typeof window.__finishSubmitFix),'function');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await releaseSubmitFix();
+ assert.equal(await page.evaluate(()=>window.__lateSubmitAttempts),0,'page exit prevents even attempted manual report POST after delayed GPS');
+ assert.equal(submissions.length,acceptedCount);
+ assert.equal(await page.locator('#passenger-report-submit').isEnabled(),true,'interruption restores explicit retry control');
+ assert.match(await page.locator('#passenger-report-status').textContent(),/Submission interrupted/);
+ await page.evaluate(()=>window.__restoreSubmitFetch());
  assert.deepEqual(errors,[]);console.log('PASS community reports: weather, submit-time GPS, failed upload, merged icon, directional 50m prompt, once per journey, timeout and inaccurate GPS');
  }finally{await context.close();}
 };
