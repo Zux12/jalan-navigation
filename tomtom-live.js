@@ -83,7 +83,7 @@ async function fetchRouteData(base,signal,legs){
  return data;
 }
 function roadDetails(sections,pointCount){
- const speeds=[];
+ const speeds=[],tollRanges=[];
  let tolls=null,covered=0,invalidToll=false;
  if(Array.isArray(sections)){
   const modes=[];
@@ -95,7 +95,11 @@ function roadDetails(sections,pointCount){
     if(isToll)invalidToll=true;
     continue;
    }
-   if(isToll)tolls=true;
+   if(isToll){
+    tolls=true;
+    if(sectionType==='TOLL_VIGNETTE'||start===end)invalidToll=true;
+    else tollRanges.push([start,end]);
+   }
    if(sectionType==='TRAVEL_MODE')modes.push([start,end]);
    if(sectionType==='SPEED_LIMIT'&&start<end&&Number.isInteger(limit)&&limit>0)
     speeds.push({start,end,limit});
@@ -106,7 +110,7 @@ function roadDetails(sections,pointCount){
   }
   if(tolls===null&&!invalidToll&&pointCount>=2&&covered===pointCount-1)tolls=false;
  }
- return {tolls,speedLimits:speeds};
+ return {tolls,tollRanges:invalidToll||tolls===null||covered!==pointCount-1?null:tollRanges,speedLimits:speeds};
 }
 // The approach layout belongs to the instruction at its downstream endpoint.
 function guidanceSteps(raw,coordinates){
@@ -132,7 +136,7 @@ function guidanceSteps(raw,coordinates){
    message:i.message||'',maneuver:{type:i.maneuver||'continue',modifier:i.message||''}};
  });
 }
-function normal(r){const coords=[];for(const leg of r.legs||[])for(const p of leg.points||[]){if(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude))coords.push([p.longitude,p.latitude]);}if(coords.length<2)throw Error('TomTom returned no usable route geometry.');if(!Number.isFinite(r.summary?.travelTimeInSeconds)||r.summary.travelTimeInSeconds<0||!Number.isFinite(r.summary?.lengthInMeters)||r.summary.lengthInMeters<=0||!Number.isFinite(r.summary?.trafficDelayInSeconds??0)||r.summary.trafficDelayInSeconds<0)throw Error('TomTom returned invalid route measurements.');const steps=guidanceSteps(r,coords);return {provider:'tomtom',...roadDetails(r.sections,coords.length),roadGuidance:(r.guidance?.instructions||[]).map(x=>({street:x.street||'',roadNumbers:Array.isArray(x.roadNumbers)?x.roadNumbers.filter(v=>typeof v==='string').slice(0,6):[],routeOffsetInMeters:x.routeOffsetInMeters,maneuver:x.maneuver})),geometry:{type:'LineString',coordinates:coords},duration:r.summary.travelTimeInSeconds,distance:r.summary.lengthInMeters,knownTrafficDelay:r.summary.trafficDelayInSeconds??null,delay:r.summary.trafficDelayInSeconds||0,trafficSections:Array.isArray(r.sections)?r.sections.filter(s=>s.sectionType==='TRAFFIC').slice(0,120):null,trafficSectionsCheckedAt:Date.now(),legs:[{steps}]};}
+function normal(r){const coords=[];for(const leg of r.legs||[])for(const p of leg.points||[]){if(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude))coords.push([p.longitude,p.latitude]);}if(coords.length<2)throw Error('TomTom returned no usable route geometry.');if(!Number.isFinite(r.summary?.travelTimeInSeconds)||r.summary.travelTimeInSeconds<0||!Number.isFinite(r.summary?.lengthInMeters)||r.summary.lengthInMeters<=0||!Number.isFinite(r.summary?.trafficDelayInSeconds??0)||r.summary.trafficDelayInSeconds<0)throw Error('TomTom returned invalid route measurements.');const steps=guidanceSteps(r,coords);return {provider:'tomtom',...roadDetails(r.sections,coords.length),roadGuidance:(r.guidance?.instructions||[]).map(x=>({pointIndex:x.pointIndex,street:x.street||'',roadNumbers:Array.isArray(x.roadNumbers)?x.roadNumbers.filter(v=>typeof v==='string').slice(0,6):[],routeOffsetInMeters:x.routeOffsetInMeters,maneuver:x.maneuver})),geometry:{type:'LineString',coordinates:coords},duration:r.summary.travelTimeInSeconds,distance:r.summary.lengthInMeters,knownTrafficDelay:r.summary.trafficDelayInSeconds??null,delay:r.summary.trafficDelayInSeconds||0,trafficSections:Array.isArray(r.sections)?r.sections.filter(s=>s.sectionType==='TRAFFIC').slice(0,120):null,trafficSectionsCheckedAt:Date.now(),legs:[{steps}]};}
 // Request candidates without clearing the active journey. Both initial route
 // selection and off-route recovery use the same provider normalization/options.
 async function requestRoutes(from,to,{signal,via,tollPolicy}={}){
