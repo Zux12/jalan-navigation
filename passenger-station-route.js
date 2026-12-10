@@ -22,14 +22,15 @@
    // Independently snapped legs must share a drivable access point.
    if(Math.hypot((last[0]-head[0])*Math.cos(last[1]*Math.PI/180),last[1]-head[1])*111320>2)return null;
    const index=a.length-1,length=first.distance;
-   const moveRoad=road=>({...road,routeOffsetInMeters:shift(road.routeOffsetInMeters,length)});
-   const moveStep=step=>({...moveRoad(step),pointIndex:shift(step.pointIndex,index)});
+   const moveRoad=road=>({...road,pointIndex:shift(road.pointIndex,index),routeOffsetInMeters:shift(road.routeOffsetInMeters,length)});
    const incoming=(first.legs||[]).map(leg=>({...leg,steps:(leg.steps||[]).filter(s=>!/^arriv/i.test(s.maneuver?.type))}));
-   const onward=(next.legs||[]).map(leg=>({...leg,steps:(leg.steps||[]).filter(s=>!/^depart$/i.test(s.maneuver?.type)).map(moveStep)}));
+   const onward=(next.legs||[]).map(leg=>({...leg,steps:(leg.steps||[]).filter(s=>!/^depart$/i.test(s.maneuver?.type)).map(moveRoad)}));
    return {...first,stationItinerary:true,tollPolicy:policy,
      distance:length+next.distance,duration:first.duration+next.duration,delay:(first.delay||0)+(next.delay||0),
      knownTrafficDelay:Number.isFinite(first.knownTrafficDelay)&&Number.isFinite(next.knownTrafficDelay)?first.knownTrafficDelay+next.knownTrafficDelay:null,
      tolls:first.tolls===true||next.tolls===true?true:first.tolls===false&&next.tolls===false?false:null,
+     tollRanges:Array.isArray(first.tollRanges)&&Array.isArray(next.tollRanges)?
+       first.tollRanges.concat(next.tollRanges.map(([start,end])=>[start+index,end+index])):null,
      geometry:{type:'LineString',coordinates:a.concat(b.slice(1))},legs:incoming.concat(onward),
      speedLimits:[...(first.speedLimits||[]),...(next.speedLimits||[]).map(s=>({...s,start:s.start+index,end:s.end+index}))],
      trafficSections:Array.isArray(first.trafficSections)&&Array.isArray(next.trafficSections)?
