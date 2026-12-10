@@ -426,10 +426,44 @@ async function main(){
   // Observe the camera as the wheel gesture renders, before auto-follow can restore it.
   const zoomBeforeWheel=await page.evaluate(()=>JalanVectorMap.getState().zoom);
   await page.mouse.move(210,350);
-  await Promise.all([
-    page.waitForFunction(before=>JalanVectorMap.getState().zoom>before+.1,zoomBeforeWheel,{timeout:5000}),
-    page.mouse.wheel(0,-420)
-  ]);
+  // Diagnose the recurrent native-wheel timeout without retries, a longer
+  // deadline or synthetic zoom. Observe trusted input delivery, hit testing,
+  // native gesture events and GPS auto-return state in this fixture only.
+  await page.evaluate(()=>{
+    const gl=window.__widthMap,events=[];
+    const sample=(type,event)=>{
+      if(events.length>=40)return;
+      const target=event?.target instanceof Element?event.target:null;
+      const hit=document.elementFromPoint(210,350);
+      events.push({type,at:Math.round(performance.now()),zoom:gl.getZoom()+1,
+        maxZoom:gl.getMaxZoom()+1,scrollEnabled:gl.scrollZoom.isEnabled(),
+        moving:gl.isMoving(),exploring:document.body.classList.contains('passenger-following-location')===false,
+        fixAge:JalanGPS.getState().gpsFixAgeMs,
+        hitVector:!!hit?.closest('#jalan-vector-map'),
+        targetVector:!!target?.closest('#jalan-vector-map'),
+        targetId:target?.id||null,trusted:event?.isTrusted??null,
+        deltaY:event?.deltaY??null,native:!!event?.originalEvent});
+    };
+    const wheel=e=>sample('wheel',e);
+    const types=['zoomstart','zoom','zoomend','moveend'];
+    const handlers=types.map(type=>e=>sample(type,e));
+    window.addEventListener('wheel',wheel,{capture:true,passive:true});
+    types.forEach((type,i)=>gl.on(type,handlers[i]));
+    sample('before');
+    window.__wheelDiagnostic=()=>{sample('after');window.removeEventListener('wheel',wheel,true);
+      types.forEach((type,i)=>gl.off(type,handlers[i]));delete window.__wheelDiagnostic;return events;};
+  });
+  try{
+    await Promise.all([
+      page.waitForFunction(before=>JalanVectorMap.getState().zoom>before+.1,zoomBeforeWheel,{timeout:5000}),
+      page.mouse.wheel(0,-420)
+    ]);
+  }catch(error){
+    try{console.error('Native wheel diagnostic:',JSON.stringify(await page.evaluate(()=>window.__wheelDiagnostic?.())));}
+    catch(diagnosticError){console.error('Native wheel diagnostic unavailable:',diagnosticError.message);}
+    throw error;
+  }
+  await page.evaluate(()=>window.__wheelDiagnostic?.());
   const bearingBeforeRotate=await page.evaluate(()=>JalanVectorMap.getBearing());
   await page.mouse.move(200,340);await page.mouse.down({button:'right'});
   await page.mouse.move(280,380,{steps:12});await page.mouse.up({button:'right'});
