@@ -43,7 +43,7 @@ function key(){const k=input.value.trim();if(!/^[\w-]{8,160}$/.test(k))throw Err
  if(passenger)syncFlowTiles();
  return k;
 }
-let active=false,timer=null,routeAbort=null,incidentAbort=null,token=0,lastIncidents=0,debounce=null,incidentEpoch=0;
+let active=false,activeTrafficKey='',timer=null,routeAbort=null,incidentAbort=null,token=0,lastIncidents=0,debounce=null,incidentEpoch=0;
 const incidentLayer=L.layerGroup().addTo(map);
 const publishIncidents=detail=>window.dispatchEvent?.(new CustomEvent('jalan:incidents-updated',{detail}));
 const trafficState=(state,message,route=routes[selectedRoute]||null)=>{
@@ -51,7 +51,7 @@ const trafficState=(state,message,route=routes[selectedRoute]||null)=>{
 };
 function invalidateIncidents(){incidentEpoch++;incidentAbort?.abort();incidentAbort=null;incidentLayer.clearLayers();publishIncidents({route:null,incidents:[],checkedAt:0});}
 function routeCleared(){token++;routeAbort?.abort();routeAbort=null;invalidateIncidents();}
-function hide(){active=false;clearInterval(timer);clearTimeout(debounce);invalidateIncidents();syncFlowTiles();trafficState('off','Traffic off');}
+function hide(){active=false;activeTrafficKey='';clearInterval(timer);clearTimeout(debounce);invalidateIncidents();syncFlowTiles();trafficState('off','Traffic off');}
 // Request travel mode as well: a complete route section is evidence that
 // TomTom processed the requested sections even when no toll is present.
 async function fetchRouteData(base,signal,legs){
@@ -313,6 +313,15 @@ const trafficSectionsForRoute=r=>{
  }
  return output.sort((a,b)=>a.startPointIndex-b.startPointIndex).slice(0,60);
 };
+// Extra coordinate-bearing segment samples require an active Connect/Go session,
+// the same credential and fresh route-indexed evidence. A valid key alone is not permission.
+function canSampleRouteFlow(r){
+ const age=Date.now()-r?.trafficSectionsCheckedAt;
+ return !!(active&&!keyEdited&&el('tt-primary').checked&&el('tt-incident-toggle').checked&&
+  r&&r===routes[selectedRoute]&&r.provider==='tomtom'&&validKey(activeTrafficKey)&&
+  input.value.trim()===activeTrafficKey&&Array.isArray(r.trafficSections)&&
+  Number.isFinite(age)&&age>=0&&age<=10*60*1000);
+}
 function incidents(force=false){
  if(!active||!el('tt-incident-toggle').checked||routes[selectedRoute]?.provider!=='tomtom'){
   invalidateIncidents();return;
@@ -401,7 +410,7 @@ function setNearbyTraffic(on){
 }
 function connect(){
  try{
-  key();hide();active=true;syncFlowTiles();trafficState('loading','Loading route traffic…');
+  const connectedKey=key();hide();activeTrafficKey=connectedKey;active=true;syncFlowTiles();trafficState('loading','Loading route traffic…');
   status('Live traffic enabled. Route reports use provider-linked TRAFFIC sections.');
   refreshRouteIncidents(true);
   timer=setInterval(()=>{if(active&&!document.hidden)incidents();},flowRefreshMs);
@@ -436,5 +445,5 @@ if(passenger){
  document.addEventListener('visibilitychange',refreshFlowTiles);
 }
 window.JalanTomTom={getNearbyTraffic:()=>nearbyTraffic,setNearbyTraffic,enabled,calculate,requestRoutes,fetchRouteData,guidanceSteps,roadDetails,routeCleared,refreshRouteIncidents,
- startPassengerTraffic,stopPassengerTraffic:hide,reportRouteTolerance,projectReportPoint,matchReportGeometry,trafficSectionsForRoute};
+ startPassengerTraffic,stopPassengerTraffic:hide,canSampleRouteFlow,reportRouteTolerance,projectReportPoint,matchReportGeometry,trafficSectionsForRoute};
 })();

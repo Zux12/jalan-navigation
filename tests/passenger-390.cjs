@@ -1058,7 +1058,10 @@ async function main(){
   await page.locator('#jalan-home-menu').click();
   // Actual passenger Go -> provider route-linked TRAFFIC sections -> reports.
   // All remote assets are intercepted; no live TomTom key/location is sent.
-  let incidentRequests=0,trafficRouteRequests=0;
+  let incidentRequests=0,trafficRouteRequests=0,flowRequests=0;
+  await page.route('https://api.tomtom.com/traffic/services/4/flowSegmentData/**',route=>{
+    flowRequests++;return route.fulfill({status:503,contentType:'application/json',body:'{}'});
+  });
   await page.route('https://api.tomtom.com/traffic/map/**',route=>route.fulfill({
     status:200,contentType:'image/png',body:Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')}));
@@ -1121,8 +1124,12 @@ async function main(){
   });
   await setupTrafficRoute();
   assert.equal(incidentRequests,0,'no area-wide incident requests before Go');
+  assert.equal(flowRequests,0,'route selection alone must not send extra Flow Segment coordinates');
   await page.locator('#passenger-go').click();
   await page.waitForFunction(()=>window.__trafficLayerStatus?.state==='ready');
+  await page.waitForFunction(()=>JalanRouteTraffic.getState().active);
+  for(let n=0;n<40&&flowRequests===0;n++)await new Promise(r=>setTimeout(r,25));
+  assert.ok(flowRequests>0&&flowRequests<=6,'Go authorizes bounded supplementary flow requests');
   assert.equal(incidentRequests,0,
     'route-linked reports do not fetch unrelated bbox Incident Details');
   assert.equal(trafficRouteRequests,0,'traffic route check waits for a trusted GPS fix');
@@ -1178,6 +1185,10 @@ async function main(){
   assert.equal(await trafficLayers(),1,'trip traffic checks do not control nearby map colours');
   assert.equal(await page.locator('.jalan-report-focus-marker').count(),0);
   assert.equal(await page.evaluate(()=>window.__trafficLayerStatus?.state),'off');
+  const flowStopped=flowRequests;
+  await page.evaluate(()=>{const r=routes[selectedRoute];routes.push({...r});selectedRoute=routes.length-1;renderRoutes();JalanTomTom.refreshRouteIncidents();});
+  await page.waitForTimeout(500);
+  assert.equal(flowRequests,flowStopped,'alternative selection after Off cannot restart sampling');
   await page.locator('#passenger-turn-toggle').click();
   assert.equal(await page.locator('#passenger-report-list li').count(),0);
   await page.locator('#passenger-turn-toggle').click();

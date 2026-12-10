@@ -10,7 +10,7 @@
  });
  const maxSamples=6, flowTTL=5*60*1000, incidentTTL=10*60*1000;
  const windowMeters=80, maxOffsetMeters=16;
- let route=null,epoch=0,aborters=[],flowAt=0,lastRequestAt=0,refreshId=null,flowMatches=[],flowPath=null,
+ let route=null,epoch=0,aborters=[],flowAt=0,lastRequestAt=0,samplingRoute=null,samplingKey='',flowMatches=[],flowPath=null,
      overlay=L.layerGroup().addTo(map),hasFlow=false;
  let journeySnapshot={route:null,total:0,segments:[]},journeyExpires=Infinity;
  const key=document.getElementById('tt-key');
@@ -184,7 +184,7 @@
      (route?.trafficSectionsCheckedAt||0)+incidentTTL].filter(t=>t>=now));
  }
  function draw(){
-   overlay.clearLayers();
+   discardUnauthorized();overlay.clearLayers();
    const pieces=classify(route,flowMatches);
    cacheJourney(pieces);
    for(const segment of pieces){
@@ -196,16 +196,29 @@
      }).addTo(overlay);
    }
  }
+ function authorized(current){
+   return current&&current===route&&current===routes?.[selectedRoute]&&
+     current===samplingRoute&&key?.value?.trim()===samplingKey&&
+     window.JalanTomTom?.canSampleRouteFlow?.(current)===true;
+ }
+ function clearSamples(){
+   epoch++;aborters.forEach(a=>a.abort());aborters=[];flowMatches=[];flowPath=null;
+   flowAt=0;lastRequestAt=0;hasFlow=false;samplingRoute=null;samplingKey='';
+ }
  function reset(){
-   epoch++;aborters.forEach(a=>a.abort());aborters=[];flowMatches=[];flowPath=null;flowAt=0;lastRequestAt=0;hasFlow=false;
-   if(refreshId){clearInterval(refreshId);refreshId=null;}
-   overlay.clearLayers();route=null;cacheJourney([]);
+   clearSamples();overlay.clearLayers();route=null;cacheJourney([]);
+ }
+ // Keep route-indexed and community evidence independent of supplementary flow.
+ function discardUnauthorized(){
+   if(samplingRoute&&!authorized(route)){clearSamples();return true;}
+   return false;
  }
  function samplesFor(path){
    const count=Math.max(1,Math.min(maxSamples,Math.ceil(path.total/500)));
    return Array.from({length:count},(_,i)=>path.total*(i+.5)/count);
  }
  async function sampleFlow(current){
+   if(document.hidden||!authorized(current))return;
    const path=makePath(current.geometry.coordinates);
    if(!path||!path.total)return;
    const secret=key?.value?.trim();
@@ -229,12 +242,17 @@
      }catch{return null;}
    }));
    if(epoch!==id||route!==current)return;
+   if(document.hidden||!authorized(current)||key?.value?.trim()!==secret){
+     clearSamples();draw();return;
+   }
+   aborters=[];
    flowAt=Date.now();flowPath=path;flowMatches=outputs.filter(Boolean);hasFlow=flowMatches.length>0;
    draw();
  }
  // Read an already matched sample from the current route without requesting the phone's position.
  function freeFlowAt(current,index,position){
-   if(current!==route||!flowMatches.length||Date.now()-flowAt>flowTTL||
+   if(discardUnauthorized())draw();
+   if(!authorized(current)||!flowMatches.length||Date.now()-flowAt>flowTTL||
       !Number.isInteger(index)||index<0||index+1>=flowPath.coords.length||!goodPoint(position))return null;
    const start=flowPath.distance[index],end=flowPath.distance[index+1];
    const along=Math.min(end,start+metresBetween(flowPath.coords[index],position));
@@ -246,14 +264,11 @@
    if(!candidate||(candidate.provider!=='tomtom'&&!window.JalanCommunityFlow?.sections(candidate).length)){
      reset();return;
    }
-   if(candidate!==route){reset();route=candidate;draw();}
-   if(candidate.provider!=='tomtom')return;
-   // Bounded point-by-point flow queries only on selected TomTom route and only
-   // with an explicitly entered browser-held TomTom key.
-   if(!lastRequestAt||Date.now()-lastRequestAt>=flowTTL)sampleFlow(candidate);
-   if(!refreshId)refreshId=setInterval(()=>{
-     if(!document.hidden&&route===routes?.[selectedRoute])sampleFlow(route);
-   },flowTTL);
+   if(candidate!==route){reset();route=candidate;}
+   draw();
+   // Selection and repaint never initiate extra provider requests. Only the
+   // producer's current-route ready event (including its bounded refresh) may.
+
  }
  // A revoked/replaced browser-held key must invalidate even an abort-ignoring
  // provider response before it can draw stale colours on the selected route.
@@ -265,17 +280,29 @@
    if(route!==routes?.[selectedRoute])choose();
  });
  window.addEventListener('jalan:route-cleared',reset);
- window.addEventListener('jalan:journey-stop',()=>{if(route)draw();});
+ window.addEventListener('jalan:journey-stop',()=>{clearSamples();if(route)draw();});
  window.addEventListener('jalan:traffic-layer-status',event=>{
-   if(event.detail?.state==='off'){reset();}
-   if(event.detail?.state==='ready'&&!route&&
-      routes?.[selectedRoute]?.provider==='tomtom')choose();
+   const state=event.detail?.state,candidate=routes?.[selectedRoute];
+   if(state==='off'){clearSamples();if(route)draw();return;}
+   if(event.detail?.route!==candidate)return;
+   if(state==='error'||state==='stale'){
+     clearSamples();if(route)draw();return;
+   }
+   if(state!=='ready'||document.hidden||
+      window.JalanTomTom?.canSampleRouteFlow?.(candidate)!==true)return;
+   choose();
+   if(candidate!==route||candidate?.provider!=='tomtom')return;
+   if(samplingRoute!==candidate||samplingKey!==key?.value?.trim()){
+     clearSamples();samplingRoute=candidate;samplingKey=key?.value?.trim();
+   }
+   if(!lastRequestAt||Date.now()-lastRequestAt>=flowTTL)sampleFlow(candidate);
  });
  window.addEventListener('jalan:community-flow',()=>{if(route)draw();else if(routes?.[selectedRoute]&&window.JalanCommunityFlow?.sections(routes[selectedRoute]).length)choose();});
  window.addEventListener('jalan:incidents-updated',()=>{if(route)draw();});
  window.JalanRouteTraffic={
-   getState:()=>({active:!!route,sampledFlow:hasFlow,overlayCount:overlay.getLayers().length}),
+   getState:()=>{if(discardUnauthorized())draw();return {active:!!route,sampledFlow:hasFlow,overlayCount:overlay.getLayers().length};},
    getJourneySnapshot:()=>{
+     if(discardUnauthorized())draw();
      if(Date.now()>journeyExpires)cacheJourney(classify(route,flowMatches));
      return {...journeySnapshot,segments:journeySnapshot.segments.map(s=>({...s}))};
    },
