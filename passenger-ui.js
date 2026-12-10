@@ -544,7 +544,7 @@
      const toll=document.createElement('small');
      toll.textContent=r.tolls===true?'Has Tolls':r.tolls===false?'Toll-Free':'Toll info unavailable';
      if(r.tolls===true)window.JalanTollEstimates?.quote(r).then(sen=>{
-       if(sen!==null&&toll.isConnected)toll.textContent='~RM'+(sen/100).toFixed(2);
+       if(sen!==null&&toll.isConnected)toll.append(' ~RM'+(sen/100).toFixed(2));
      });
      left.append(bold,small,toll);
      const time=document.createElement('span');

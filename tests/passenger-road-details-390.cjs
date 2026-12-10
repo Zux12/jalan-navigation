@@ -48,14 +48,15 @@ module.exports=async function roadDetails(page){
   startPoint=from;destination=to;await window.JalanTomTom.calculate();
  },[point,end]);
  const choices=page.locator('#passenger-route-list button');
- await choices.nth(1).getByText('~RM2.20',{exact:true}).waitFor();
- assert.deepEqual(await choices.locator('small:last-child').allTextContents(),['~RM2.00','~RM2.20','Toll-Free']);
+ await choices.nth(1).getByText('Has Tolls ~RM2.20',{exact:true}).waitFor();
+ assert.deepEqual(await choices.locator('small:last-child').allTextContents(),['Has Tolls ~RM2.00','Has Tolls ~RM2.20','Toll-Free']);
  await choices.nth(1).click();
  assert.equal(await choices.nth(1).getAttribute('aria-pressed'),'true');
  await page.evaluate(()=>JalanLanguage.set('ms',false));
  await choices.nth(2).getByText('Tanpa Tol',{exact:true}).waitFor();
- assert.equal(await choices.nth(1).locator('small:last-child').textContent(),'~RM2.20');
+ assert.equal(await choices.nth(1).locator('small:last-child').textContent(),'Ada Tol ~RM2.20');
  await page.evaluate(()=>JalanLanguage.set('en',false));
+ assert.equal(await choices.nth(1).locator('small:last-child').textContent(),'Has Tolls ~RM2.20');
  previewFares=false;
  await page.evaluate(()=>JalanTomTom.calculate());
  assert.deepEqual(await choices.locator('small:last-child').allTextContents(),['Has Tolls','Toll-Free','Toll info unavailable']);
