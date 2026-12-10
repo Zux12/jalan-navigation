@@ -1,0 +1,67 @@
+JALAN Malaysian Class 1 toll estimates, 10 December 2026
+
+Gate locations and directions are derived from OpenStreetMap contributors, via the
+9 December 2026 Malaysia/Singapore/Brunei Geofabrik extract. Gate geometry and
+the resulting geographic database are available under ODbL 1.0.
+https://download.geofabrik.de/asia/malaysia-singapore-brunei.html
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Prices are standard Class 1 fares in Malaysian sen. The plazas array identifies
+the payment system and plaza. The corresponding rates entry is either a fixed
+amount, an object mapping an exit plaza index to its fare from this entry, or
+null when unpriced. Each gates row gives longitude, latitude, permitted bearings
+(degrees clockwise from north) and the plaza index. Nearby booths at the same
+plaza share an index. A name starting with ? denotes an unpriced plaza.
+
+Closed-system fares: Lembaga Lebuhraya Malaysia's public calculator, Class 1
+snapshot of 31 August 2026 via Kadar Tol Malaysia revision 8b39e7b754d04ecddbf4dd18d7ec59b56d849149.
+Omit same-plaza fares: several operators list a penalty for an unknown entry.
+Only published directional fares are used. No distance-based extrapolation.
+https://www.llm.gov.my/
+https://github.com/mohdsyahid/kadar-tol-malaysia
+
+Reference sources for plaza mapping, additional fixed fares and EKVE:
+PLUS fare calculator and PLUS plaza layer
+https://www.plus.com.my/
+https://eland.plus.com.my/server/rest/services/GDMS_V5/TMC_V3/MapServer/4
+MEX, LDP, SPRINT, KESAS and DUKE operator fare pages
+https://www.mex.com.my/features-and-facilities/toll-operations/
+https://litrak.com.my/our-highways/litrak/toll-fares/
+https://litrak.com.my/our-highways/sprint/toll-fares/
+https://kesas.com.my/toll-lane/
+https://www.duke.com.my/page/113/FAQ/
+PROLINTAS Class 1 rates, 2023–2032, Securities Commission Malaysia
+https://www.sc.com.my/api/documentms/download.ashx?id=7d505347-81a7-401d-a33e-8c2ef8b6e43d
+KKR revised BESRAYA / LEKAS fares, effective 1 January 2023
+https://www.kkr.gov.my/sites/default/files/kenyataan-media/Kenyataan%20Media%20-%20PENURUNAN%20KADAR%20TOL%20BAGI%20DUA%20%282%29%20LEBUHRAYA%20IJM.pdf
+Federal Gazette P.U. (A) 371/2025 (EKVE) and P.U. (A) 283/2026 (LATAR)
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputp/3147003/P.U.%20%28A%29%20371_2025.pdf
+https://lom.agc.gov.my/ilims/upload/portal/akta/outputp/3646073/PUA%20283%20%282026%29.pdf
+Other open-system fares: published schedules for SPE, SMART, SUKE, DASH, Grand
+Saga, KLK and NPE, cross-checked against available Class 1 tables.
+https://www.motorist.my/article/2829/list-of-malaysia-highway-toll-rates-plus-klk-lpt-and-others-2026-edition
+https://mylaw.my/legislation/perintah-jalan-jalan-persekutuan-pengurusan-persendirian-pungutan-tol-lebuh-raya-setiawangsa-pantai-pindaan-2023
+
+Kadar Tol Malaysia licence:
+MIT License
+
+Copyright (c) 2026 Mohd Syahid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

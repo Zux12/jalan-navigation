@@ -543,6 +543,9 @@
      small.textContent=fmtDist(r.distance)+' · '+(r.provider==='tomtom'?'Traffic estimate':'No traffic');
      const toll=document.createElement('small');
      toll.textContent=r.tolls===true?'Has Tolls':r.tolls===false?'Toll-Free':'Toll info unavailable';
+     if(r.tolls===true)window.JalanTollEstimates?.quote(r).then(sen=>{
+       if(sen!==null&&toll.isConnected)toll.textContent='~RM'+(sen/100).toFixed(2);
+     });
      left.append(bold,small,toll);
      const time=document.createElement('span');
      time.className='route-time';

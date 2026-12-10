@@ -30,17 +30,34 @@ module.exports=async function roadDetails(page){
  const speed=(start,limit)=>({sectionType:'SPEED_LIMIT',startPointIndex:start,endPointIndex:start+1,maxSpeedLimitInKmh:limit});
  const raw=(duration,sections)=>({summary:{lengthInMeters:500,travelTimeInSeconds:duration},
   legs:[{points:coordinates}],sections});
- let requests=0;
+ // Northbound gate segments at the two MEX plazas use different Class 1 fares.
+ const mex=(duration,points)=>({...raw(duration,[{...travel,endPointIndex:1},paid]),
+   legs:[{points:points.map(([latitude,longitude])=>({latitude,longitude}))}]});
+ let previewFares=true,requests=0;
  await page.route('https://api.tomtom.com/routing/1/calculateRoute/**',route=>{
   requests++;
   const fields=new URL(route.request().url()).searchParams.getAll('sectionType');
   for(const field of ['speedLimit','toll','tollVignette','traffic','travelMode'])assert.ok(fields.includes(field),'missing '+field+' in route fields '+fields.join(','));
+  if(previewFares)return route.fulfill({json:{routes:[
+    mex(60,[[3.109723,101.71095],[3.111723,101.71252]]),
+    mex(70,[[3.016136,101.68316],[3.018136,101.68334]]),raw(90,[travel])
+  ]}});
   return route.fulfill({json:{routes:[raw(60,[travel,paid,speed(0,80),speed(1,50)]),raw(70,[travel]),raw(90,undefined)]}});
  });
  await page.evaluate(async([from,to])=>{
   startPoint=from;destination=to;await window.JalanTomTom.calculate();
  },[point,end]);
  const choices=page.locator('#passenger-route-list button');
+ await choices.nth(1).getByText('~RM2.20',{exact:true}).waitFor();
+ assert.deepEqual(await choices.locator('small:last-child').allTextContents(),['~RM2.00','~RM2.20','Toll-Free']);
+ await choices.nth(1).click();
+ assert.equal(await choices.nth(1).getAttribute('aria-pressed'),'true');
+ await page.evaluate(()=>JalanLanguage.set('ms',false));
+ await choices.nth(2).getByText('Tanpa Tol',{exact:true}).waitFor();
+ assert.equal(await choices.nth(1).locator('small:last-child').textContent(),'~RM2.20');
+ await page.evaluate(()=>JalanLanguage.set('en',false));
+ previewFares=false;
+ await page.evaluate(()=>JalanTomTom.calculate());
  assert.deepEqual(await choices.locator('small:last-child').allTextContents(),['Has Tolls','Toll-Free','Toll info unavailable']);
  await page.evaluate(()=>JalanLanguage.set('ms',false));
  await page.getByText('Ada Tol',{exact:true}).waitFor();
