@@ -291,3 +291,21 @@ test('cached flow baseline disappears on silent key replacement or current-route
   assert.equal(s.api.getJourneySnapshot().segments.length,0);
  }
 });
+
+
+test('traffic Off hides selected provider colours across repaints, preserves community cells, and restores only on authorized ready',async()=>{
+ const s=scene({flow:flowOn(geometry)}),r=route([section(0,1,3)]);
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
+ const count=s.urls.length;assert.ok(count>0);assert.ok(s.api.getJourneySnapshot().segments.length>0);
+ s.off();assert.equal(s.api.getJourneySnapshot().segments.length,0);assert.equal(s.api.getState().overlayCount,0);
+ s.dispatch('jalan:routes-rendered');s.dispatch('jalan:incidents-updated');
+ s.dispatch('jalan:traffic-layer-status',{state:'ready',route:r});await s.tick();
+ assert.equal(s.urls.length,count);assert.equal(s.api.getJourneySnapshot().segments.length,0);
+ s.ctx.window.JalanCommunityFlow={sections:()=>[{start:110,end:140,type:'light'}]};
+ s.dispatch('jalan:community-flow');
+ assert.deepEqual(Array.from(s.api.getJourneySnapshot().segments,p=>p.type),['light']);
+ assert.equal(s.api.getState().overlayCount,1);assert.equal(s.urls.length,count);
+ s.ready();await s.tick();
+ assert.ok(s.api.getJourneySnapshot().segments.some(p=>p.type==='heavy'));
+ assert.ok(s.urls.length>count);
+});

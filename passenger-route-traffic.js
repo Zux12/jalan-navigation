@@ -13,6 +13,7 @@
  let route=null,epoch=0,aborters=[],flowAt=0,lastRequestAt=0,samplingRoute=null,samplingKey='',flowMatches=[],flowPath=null,
      overlay=L.layerGroup().addTo(map),hasFlow=false;
  let journeySnapshot={route:null,total:0,segments:[]},journeyExpires=Infinity;
+ let providerColoursOff=false; // Explicit Off applies to this selection; community evidence stays independent.
  const key=document.getElementById('tt-key');
 
  const goodPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&
@@ -128,7 +129,7 @@
      section?.magnitudeOfDelay===3?'heavy':null;
  }
  const priority={light:1,moderate:2,heavy:3,closed:4};
- function classify(route,flows=[],now=Date.now()){
+ function classify(route,flows=[],now=Date.now(),includeProvider=true){
    const path=makePath(route?.geometry?.coordinates);
    if(!path||!Number.isFinite(path.total)||path.total<=0)return [];
    const community=window.JalanCommunityFlow?.sections(route).filter(s=>s.type!=='smooth')||[];
@@ -142,11 +143,11 @@
      if(end<=start)return;
      events.push({at:start,type,delta:1},{at:end,type,delta:-1});
    }
-   if(route.provider==='tomtom'&&flowAt&&now-flowAt<=flowTTL){
+   if(includeProvider&&route.provider==='tomtom'&&flowAt&&now-flowAt<=flowTTL){
      for(const match of flows)for(const [start,end] of match.segments||[])
        add(start,end,match.type);
    }
-   if(route.provider==='tomtom'&&Array.isArray(route.trafficSections)&&now-route.trafficSectionsCheckedAt<=incidentTTL){
+   if(includeProvider&&route.provider==='tomtom'&&Array.isArray(route.trafficSections)&&now-route.trafficSectionsCheckedAt<=incidentTTL){
      for(const section of route.trafficSections){
        if(section?.sectionType!=='TRAFFIC')continue;
        const a=section.startPointIndex,b=section.endPointIndex;
@@ -185,7 +186,7 @@
  }
  function draw(){
    discardUnauthorized();overlay.clearLayers();
-   const pieces=classify(route,flowMatches);
+   const pieces=classify(route,flowMatches,Date.now(),!providerColoursOff);
    cacheJourney(pieces);
    for(const segment of pieces){
      const coordinates=window.JalanRouteDisplay?.section(window.JalanRouteDisplay.shape(route),segment.start,segment.end)||segment.coordinates;
@@ -206,7 +207,7 @@
    flowAt=0;lastRequestAt=0;hasFlow=false;samplingRoute=null;samplingKey='';
  }
  function reset(){
-   clearSamples();overlay.clearLayers();route=null;cacheJourney([]);
+   clearSamples();overlay.clearLayers();route=null;providerColoursOff=false;cacheJourney([]);
  }
  // Keep route-indexed and community evidence independent of supplementary flow.
  function discardUnauthorized(){
@@ -283,7 +284,11 @@
  window.addEventListener('jalan:journey-stop',()=>{clearSamples();if(route)draw();});
  window.addEventListener('jalan:traffic-layer-status',event=>{
    const state=event.detail?.state,candidate=routes?.[selectedRoute];
-   if(state==='off'){clearSamples();if(route)draw();return;}
+   if(state==='off'){
+     clearSamples();
+     if(route){providerColoursOff=true;draw();}
+     return;
+   }
    if(event.detail?.route!==candidate)return;
    if(state==='error'||state==='stale'){
      clearSamples();if(route)draw();return;
@@ -292,6 +297,7 @@
       window.JalanTomTom?.canSampleRouteFlow?.(candidate)!==true)return;
    choose();
    if(candidate!==route||candidate?.provider!=='tomtom')return;
+   if(providerColoursOff){providerColoursOff=false;draw();}
    if(samplingRoute!==candidate||samplingKey!==key?.value?.trim()){
      clearSamples();samplingRoute=candidate;samplingKey=key?.value?.trim();
    }
@@ -303,7 +309,7 @@
    getState:()=>{if(discardUnauthorized())draw();return {active:!!route,sampledFlow:hasFlow,overlayCount:overlay.getLayers().length};},
    getJourneySnapshot:()=>{
      if(discardUnauthorized())draw();
-     if(Date.now()>journeyExpires)cacheJourney(classify(route,flowMatches));
+     if(Date.now()>journeyExpires)cacheJourney(classify(route,flowMatches,Date.now(),!providerColoursOff));
      return {...journeySnapshot,segments:journeySnapshot.segments.map(s=>({...s}))};
    },
    freeFlowAt,classify,makeFlowMatch,makePath,originalSubpath,samplesFor,severity,reset
