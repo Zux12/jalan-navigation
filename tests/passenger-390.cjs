@@ -1185,10 +1185,6 @@ async function main(){
   assert.equal(await trafficLayers(),1,'trip traffic checks do not control nearby map colours');
   assert.equal(await page.locator('.jalan-report-focus-marker').count(),0);
   assert.equal(await page.evaluate(()=>window.__trafficLayerStatus?.state),'off');
-  const flowStopped=flowRequests;
-  await page.evaluate(()=>{const r=routes[selectedRoute];routes.push({...r});selectedRoute=routes.length-1;renderRoutes();JalanTomTom.refreshRouteIncidents();});
-  await page.waitForTimeout(500);
-  assert.equal(flowRequests,flowStopped,'alternative selection after Off cannot restart sampling');
   await page.locator('#passenger-turn-toggle').click();
   assert.equal(await page.locator('#passenger-report-list li').count(),0);
   await page.locator('#passenger-turn-toggle').click();
@@ -1200,6 +1196,18 @@ async function main(){
   await menuClick('#passenger-stop');
   assert.equal(await trafficLayers(),1,'nearby map colours remain available after the trip');
   assert.equal(await page.locator('#proactive-toggle').getAttribute('aria-pressed'),'false');
+  // Route selection deliberately stops GPS and hides trip controls. Exercise it
+  // after the existing Off -> stale snapshot -> Stop sequence, not during it.
+  const flowStopped=flowRequests;
+  assert.equal(await page.evaluate(()=>window.__trafficLayerStatus?.state),'off');
+  const selectedFreshAlternative=await page.evaluate(()=>{
+    const r=routes[selectedRoute],alternative={...r,trafficSectionsCheckedAt:Date.now()};
+    routes.push(alternative);selectRoute(routes.length-1);
+    return routes[selectedRoute]===alternative&&JalanTomTom.canSampleRouteFlow(alternative)===false;
+  });
+  assert.equal(selectedFreshAlternative,true,'fresh alternative is selected but sampling remains unauthorized');
+  await page.waitForTimeout(500);
+  assert.equal(flowRequests,flowStopped,'alternative selection after traffic Stop cannot restart sampling');
   await setupTrafficRoute();
   await page.evaluate(()=>{document.getElementById('tt-key').value='';});
   const beforeMissingKey=incidentRequests;
