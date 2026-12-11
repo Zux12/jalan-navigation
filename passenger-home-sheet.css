@@ -25,8 +25,20 @@ body.passenger-mode:not(.passenger-guiding):not(.passenger-route-search) #jalan-
 body.passenger-mode:not(.passenger-guiding):not(.passenger-route-search) #jalan-home-credits a{
  max-width:100%;overflow-wrap:anywhere
 }
+/* Attribution belongs in a reserved band of the fixed guidance header,
+   not over the GPS triangle or the floating speed/report controls.
+   Keep the links outside the turn button and clear of the GPS status button. */
 body.passenger-guiding:not(.passenger-route-search) #jalan-home-credits{
- z-index:1501;top:auto;bottom:var(--passenger-credit-bottom,calc(102px + var(--passenger-map-footer-offset,0px)));transition:none
+ z-index:1501;left:max(12px,env(safe-area-inset-left,0px));right:auto;transform:none;
+ top:calc(4px + env(safe-area-inset-top,0px));bottom:auto;width:max-content;
+ max-width:calc(100% - max(12px,env(safe-area-inset-left,0px)) - max(82px,env(safe-area-inset-right,0px)));
+ gap:0 .5em;justify-content:flex-start;text-align:left;transition:none
+}
+body.passenger-guiding:not(.passenger-route-search) #jalan-home-credits a{
+ max-width:100%;overflow-wrap:anywhere
+}
+body.passenger-guiding:not(.passenger-route-search) .passenger-turn{
+ padding-top:calc(44px + env(safe-area-inset-top,0px))
 }
 @media(prefers-reduced-motion:reduce){#jalan-home-credits{transition:none}}
 /* Compact states belong to sheet gestures; expanded lists retain native scroll. */

@@ -910,8 +910,28 @@ async function main(){
     'no persistent black information button remains on the native map');
   assert.equal(await mapCredits.count(),0,'custom attribution avoids a duplicate native control during guidance');
    assert.equal(await homeCredit.locator('a:visible').count(),2,'both data credits remain visible during active guidance');
-   const creditRect=await homeCredit.boundingBox(),sheetRect=await live.locator('#passenger-journey-sheet').boundingBox();
-   assert.ok(creditRect&&sheetRect&&creditRect.y>=0&&creditRect.y+creditRect.height<=sheetRect.y+1,'attribution is above the active journey sheet');
+   async function assertGuidanceCreditClearance(){
+    await live.waitForFunction(()=>{
+     const rect=id=>document.getElementById(id)?.getBoundingClientRect();
+     const c=rect('jalan-home-credits'),h=rect('passenger-turn-toggle'),s=rect('passenger-journey-sheet');
+     return c&&h&&s&&c.width>0&&c.height>0&&c.top>=h.top&&c.bottom<=h.bottom&&c.bottom<=s.top+1;
+    });
+    assert.equal(await homeCredit.locator('a:visible').count(),2);
+    const layout=await live.evaluate(()=>{
+     const credit=document.getElementById('jalan-home-credits');
+     const c=credit.getBoundingClientRect();
+     const overlaps=r=>c.left<r.right&&c.right>r.left&&c.top<r.bottom&&c.bottom>r.top;
+     const visible=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.visibility==='visible'&&s.display!=='none'&&r.width>0&&r.height>0;};
+     const controls=[...document.querySelectorAll('#passenger-vehicle-screen,#passenger-gps-status,#jalan-home-menu,#jalan-home-report,#passenger-recenter-floating,#passenger-speed-floating,#passenger-turn-arrow,.passenger-turn-copy,.passenger-turn-chevron')];
+     return {withinViewport:c.left>=0&&c.right<=innerWidth&&c.top>=0&&c.bottom<=innerHeight,
+      blocked:controls.filter(e=>visible(e)&&overlaps(e.getBoundingClientRect())).map(e=>e.id||e.className),
+      links:[...credit.querySelectorAll('a')].filter(visible).map(a=>{const r=a.getBoundingClientRect();return a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));})};
+    });
+    assert.equal(layout.withinViewport,true,'attribution stays inside viewport');
+    assert.deepEqual(layout.blocked,[],'attribution never overlays the vehicle, guidance text or controls');
+    assert.deepEqual(layout.links,[true,true],'both credit links remain hit-testable');
+   }
+   await assertGuidanceCreditClearance();
    const activeMode=live.locator('#passenger-active-mode');
    assert.equal(await activeMode.isVisible(),true);
    assert.equal(await activeMode.textContent(),'Passenger only · 2.5D preview');
@@ -939,12 +959,14 @@ async function main(){
   await live.evaluate(()=>{window.__journeyVectorBefore={route:JalanGPS.getState().route,bearing:JalanVectorMap.getBearing()};});
   await live.locator('#passenger-journey-handle').click();
   assert.equal(await live.locator('#passenger-journey-content').isVisible(),true);
+  await assertGuidanceCreditClearance();
   await live.screenshot({animations:'disabled',path:path.join(artifacts,'vector-live-journey-details.png')});
   await live.locator('#passenger-journey-resume').click();
   assert.equal(await live.evaluate(()=>JalanGPS.getState().active&&JalanGPS.getState().route===window.__journeyVectorBefore.route),true);
   assert.equal(await live.locator('#passenger-journey-sheet').getAttribute('data-expanded'),'false');
 
   await live.setViewportSize({width:1280,height:800});
+  await assertGuidanceCreditClearance();
   await live.screenshot({path:path.join(artifacts,'vector-live-kl-desktop.png')});
   console.log('PASS: native WebGL map, GPS projection, gestures, report zoom, traffic lifecycle, graphics and post-style tile-outage fallback, live OpenFreeMap');
  }catch(error){
