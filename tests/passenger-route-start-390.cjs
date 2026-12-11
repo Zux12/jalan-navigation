@@ -36,8 +36,8 @@ module.exports=async(browser,base,root)=>{
   });
   const starts=()=>page.evaluate(()=>window.__starts);
   await fixture();await page.clock.runFor(200);
-  assert.equal(await page.locator('#passenger-go').innerText(),'Go');
-  assert.equal(await page.getByRole('button',{name:'Go',exact:true}).count(),1);
+  assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');
+  assert.equal(await page.getByRole('button',{name:'Go — Passenger Preview',exact:true}).count(),1);
   const go=await page.locator('#passenger-go').boundingBox(),cancel=await page.locator('#passenger-route-cancel').boundingBox();
   assert.ok(Math.abs(go.y-cancel.y)<2&&cancel.x>go.x+go.width&&cancel.y+cancel.height<=560,
    'Go and Cancel remain side by side and visible on a short phone viewport');

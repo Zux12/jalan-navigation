@@ -22,7 +22,7 @@ perspectiveButton.addEventListener('click',()=>{
 });
 window.addEventListener('jalan:journey-start',()=>setPerspective(false));
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'}).addTo(map);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const $=id=>document.getElementById(id), statusEl=$('status'), resultsEl=$('results'), routeEl=$('route-summary');
 const reportLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pointLayer=L.layerGroup().addTo(map);
@@ -191,9 +191,15 @@ async function selectDestinationPlace(place){
 $('search-form').addEventListener('submit',async e=>{
  e.preventDefault();const q=$('destination').value.trim();if(!q)return;
  const searchId=++destinationSearchEpoch,current=()=>searchId===destinationSearchEpoch&&$('destination').value.trim()===q;
+ // Public Nominatim requires operator authorization and aggregate compliance.
+ // Missing/false config is a local-only search failure, never a provider request.
+ if(window.JalanPublicConfig?.publicNominatimPreview!==true){
+  resultsEl.replaceChildren();resultsEl.classList.add('hidden');
+  statusEl.textContent='Text search needs a configured provider. Long-press the map to choose a destination.';return;
+ }
  statusEl.textContent='Searching destinations…';resultsEl.classList.add('hidden');
  try{
-  const wait=Math.max(0,1100-(Date.now()-lastSearchAt));if(wait)await new Promise(r=>setTimeout(r,wait));if(!current())return;lastSearchAt=Date.now();
+  const wait=Math.max(0,1100-(Date.now()-lastSearchAt));if(wait)await new Promise(r=>setTimeout(r,wait));if(!current()||window.JalanPublicConfig?.publicNominatimPreview!==true)return;lastSearchAt=Date.now();
   const response=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=my&accept-language='+(window.JalanLanguage?.code||'en')+'&q='+encodeURIComponent(q));
   if(!response.ok)throw Error('Search service unavailable');
   const places=await response.json();if(!current())return;resultsEl.replaceChildren();

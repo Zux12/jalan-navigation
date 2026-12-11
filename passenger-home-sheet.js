@@ -79,13 +79,13 @@
   '<details id="passenger-navigation-settings"><summary>Navigation</summary><div class="jalan-navigation-view">'+
   '<label for="passenger-nav-zoom">Zoom <output id="passenger-nav-zoom-value" for="passenger-nav-zoom">80%</output></label>'+
   '<input id="passenger-nav-zoom" type="range" min="0" max="100" step="5" value="80">'+
-  '<label for="passenger-nav-tilt">3D tilt <output id="passenger-nav-tilt-value" for="passenger-nav-tilt">100%</output></label>'+
+  '<label for="passenger-nav-tilt">2.5D tilt <output id="passenger-nav-tilt-value" for="passenger-nav-tilt">100%</output></label>'+
   '<input id="passenger-nav-tilt" type="range" min="0" max="100" step="5" value="100"></div>'+
   '<button type="button" id="passenger-vehicle-choice" aria-haspopup="dialog" aria-controls="passenger-vehicle-picker">Vehicle icon</button>'+
   '<label class="jalan-map-switch"><span>Show nearby traffic</span><input id="passenger-nearby-traffic" type="checkbox" role="switch"></label>'+
   '<label class="jalan-map-switch"><span>Show EV charging &amp; petrol stations</span><input id="passenger-stations" type="checkbox" role="switch"></label>'+
   '<button type="button" id="passenger-stations-list" hidden>Nearby stations</button>'+
-  '<label class="jalan-share-speed"><input id="passenger-share-speed" type="checkbox" checked> Share my speed to help detect traffic</label>'+
+  '<label class="jalan-share-speed"><input id="passenger-share-speed" type="checkbox"> Share my speed to help detect traffic (optional)</label>'+
   '<label class="passenger-nearby-consent"><input id="passenger-nearby-consent" type="checkbox"> Share my location for nearby community reports during this journey</label></details>'+
   '<div id="journey-toll-control" hidden><label class="jalan-toll-control jalan-map-switch"><span>Avoid tolls</span><input type="checkbox" role="switch" id="journey-avoid-tolls"></label><div id="journey-toll-feedback" class="jalan-toll-feedback" hidden><p role="status"></p><div></div></div></div>'+
   '<button type="button" id="passenger-about" aria-haspopup="dialog" aria-controls="passenger-about-dialog">About JALAN</button>'+

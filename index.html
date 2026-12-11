@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- GitHub Pages cannot set response CSP headers; this meta policy blocks unlisted client origins. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://unpkg.com https://*.tile.openstreetmap.org https://api.tomtom.com https://maps.gstatic.com https://maps.googleapis.com https://lh3.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:; connect-src 'self' https://api.met.no https://tiles.openfreemap.org https://api.tomtom.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://mterm2026-559f9bf571b5.herokuapp.com https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; worker-src 'self' blob:; frame-src 'none'; upgrade-insecure-requests" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://unpkg.com https://tile.openstreetmap.org https://api.tomtom.com https://maps.gstatic.com https://maps.googleapis.com https://lh3.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:; connect-src 'self' https://api.met.no https://tiles.openfreemap.org https://api.tomtom.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://mterm2026-559f9bf571b5.herokuapp.com https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; worker-src 'self' blob:; frame-src 'none'; upgrade-insecure-requests" />
   <link rel="preload" href="fonts/DancingScript.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="stylesheet" href="passenger-launch.css?v=5" />
-  <script src="passenger-language-copy.js?v=auto-voice1"></script>
+  <script src="passenger-language-copy.js?v=auto-voice-integration1"></script>
   <script src="passenger-language.js?v=1"></script>
   <script src="passenger-launch.js?v=map-only-zoom1"></script>
   <meta name="theme-color" content="#ffffff" />
@@ -19,16 +19,16 @@
   <link rel="manifest" href="passenger.webmanifest?v=2" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/jalan-touch-180.png?v=1" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/jalan-32.png?v=1" />
-  <link rel="stylesheet" href="destination-suggestions.css?v=5" />
+  <link rel="stylesheet" href="destination-suggestions.css?v=6-google-heading" />
   <title>JALAN 4.8.0 — Testing</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="style.css?v=4-7-1" />
-  <link rel="stylesheet" href="passenger.css?v=toll-inline1" />
-  <link rel="stylesheet" href="passenger-home-sheet.css?v=auto-voice1" />
-  <link rel="stylesheet" href="passenger-menu-dialogs.css?v=auto-voice1" />
+  <link rel="stylesheet" href="passenger.css?v=offline1-status2-toll-inline2" />
+  <link rel="stylesheet" href="passenger-home-sheet.css?v=auto-voice-integration1" />
+  <link rel="stylesheet" href="passenger-menu-dialogs.css?v=auto-voice-integration1" />
   <link rel="stylesheet" href="passenger-vehicle-icons.css?v=vehicle-recents1" />
   <link rel="stylesheet" href="passenger-reporting.css?v=community2" />
-  <link rel="stylesheet" href="passenger-route-sheet.css?v=nearby-traffic1" />
+  <link rel="stylesheet" href="passenger-route-sheet.css?v=nearby-traffic1-preview1" />
   <link rel="stylesheet" href="passenger-weather.css?v=icons34" />
   <link rel="stylesheet" href="passenger-journey-sheet.css?v=3" />
   <link rel="stylesheet" href="jalan-kl-preview.css?v=3a1">
@@ -65,7 +65,7 @@
     <div id="passenger-route-list" class="passenger-route-list" aria-live="polite"></div>
     <small id="passenger-safety-note">Passenger-only · experimental 2.5D preview, not verified driving guidance. The driver must not operate this screen.</small>
     <div class="passenger-route-actions">
-      <button id="passenger-go" class="passenger-go" type="button" aria-description="Starts after seven seconds without interaction. Interacting resets the wait."><span id="passenger-go-fill" aria-hidden="true"></span><span class="passenger-go-label">Go</span></button>
+      <button id="passenger-go" class="passenger-go" type="button" aria-description="Starts after seven seconds without interaction. Interacting resets the wait."><span id="passenger-go-fill" aria-hidden="true"></span><span class="passenger-go-label">Go — Passenger Preview</span></button>
       <button id="passenger-route-cancel" type="button">Cancel</button>
     </div>
     </div>
@@ -78,7 +78,7 @@
       </svg>
     </div>
     <div id="passenger-map-gestures" class="passenger-map-gestures" aria-label="Pan with one finger; pinch to zoom and twist two fingers to rotate the 2.5D map"></div>
-    <button id="passenger-turn-toggle" class="passenger-turn" type="button" aria-expanded="false" aria-controls="passenger-turn-list"><span id="passenger-turn-arrow" aria-hidden="true">↑</span><span class="passenger-turn-copy"><strong id="passenger-instruction">Acquiring GPS…</strong><small id="passenger-next">Following selected route</small></span><span class="passenger-turn-chevron" aria-hidden="true">⌄</span><span id="passenger-junction-guide" hidden role="img"></span></button>
+    <button id="passenger-turn-toggle" class="passenger-turn" type="button" aria-expanded="false" aria-controls="passenger-turn-list"><span id="passenger-turn-arrow" aria-hidden="true">↑</span><span class="passenger-turn-copy"><span id="passenger-active-mode">Passenger only · 2.5D preview</span><strong id="passenger-instruction">Acquiring GPS…</strong><small id="passenger-next">Following selected route</small></span><span class="passenger-turn-chevron" aria-hidden="true">⌄</span><span id="passenger-junction-guide" hidden role="img"></span></button>
     <div id="passenger-camera-alert" class="passenger-camera-alert" hidden><span aria-hidden="true">📷</span> <strong>Speed camera ahead</strong> <span id="passenger-camera-distance"></span></div>
     <div id="passenger-offline-banner" class="passenger-offline-banner" role="status" aria-atomic="true" hidden>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m3 3 18 18M2 8.5a16 16 0 0 1 3-1.8m4.1-1.2A16 16 0 0 1 22 8.5M5 12a11 11 0 0 1 3.6-2.1m5.7-.3a11 11 0 0 1 4.7 2.4m-11 3.5a6.3 6.3 0 0 1 6.8-1.1"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>
@@ -292,14 +292,14 @@
   <script src="passenger-station-route.js?v=toll-estimates1"></script>
   <script src="passenger-pin-route.js?v=lane-guidance1"></script>
   <script src="passenger-route-display.js?v=smooth-trail1"></script>
-  <script src="app.js?v=destination-route2"></script>
+  <script src="app.js?v=destination-route2-raster1-provider-hold1"></script>
   <script src="comparison.js?v=4-2"></script>
   <script src="traffic-test.js?v=4-2"></script>
   <script src="jalan-config.js?v=3"></script>
-  <script src="tomtom-live.js?v=toll-estimates1"></script>
+  <script src="tomtom-live.js?v=toll-estimates1-flow-auth2"></script>
   <script src="passenger-maneuvers.js?v=1"></script>
-  <script src="passenger-malay-audio.js?v=auto-voice1"></script>
-  <script src="voice-guidance.js?v=auto-voice1"></script>
+  <script src="passenger-malay-audio.js?v=auto-voice-integration1"></script>
+  <script src="voice-guidance.js?v=auto-voice-integration1"></script>
   <script src="navigation-sim.js?v=4-5-1"></script>
   <script src="predictive-gps.js?v=turn-evidence1"></script>
   <script src="gps-navigation.js?v=turn-evidence1"></script>
@@ -325,24 +325,24 @@
   <script src="passenger-vehicle-icons.js?v=fun1"></script>
   <script src="passenger-ui.js?v=toll-inline1"></script>
   <script src="passenger-connectivity.js?v=1"></script>
-  <script src="passenger-route-traffic.js?v=community1"></script>
+  <script src="passenger-route-traffic.js?v=community1-evidence2-auth2"></script>
   <script src="passenger-saved-places.js?v=2-lang1"></script>
-  <script src="passenger-home-sheet.js?v=search-keyboard2"></script>
+  <script src="passenger-home-sheet.js?v=search-keyboard2-optin2-tilt1"></script>
   <script src="destination-match.js?v=2"></script>
   <script src="google-place-search.js?v=destination-route2"></script>
-  <script src="destination-suggestions.js?v=search-layout1"></script>
-  <script src="passenger-menu-dialogs.js?v=auto-voice1"></script>
+  <script src="destination-suggestions.js?v=quota-retry1-provider-hold1"></script>
+  <script src="passenger-menu-dialogs.js?v=auto-voice-integration1"></script>
   <script src="passenger-route-sheet.js?v=2-avoid1"></script>
   <script src="passenger-gps-status.js?v=3-road1"></script>
   <script src="passenger-speed-limit.js?v=3"></script>
   <script src="passenger-journey-model.js?v=2"></script>
-  <script src="passenger-journey-sheet.js?v=weather1"></script>
+  <script src="passenger-journey-sheet.js?v=weather1-credit1"></script>
   <script src="passenger-toll-choices.js?v=stations1"></script>
   <script src="passenger-route-start.js?v=iphone-location1"></script>
-  <script src="passenger-vector-map.js?v=smooth-trail1"></script>
+  <script src="passenger-vector-map.js?v=smooth-trail1-preview1"></script>
   <script src="community-flow-model.js?v=2"></script>
-  <script src="passenger-community-flow.js?v=3"></script>
-  <script src="passenger-reporting.js?v=nearby-trip-default"></script>
+  <script src="passenger-community-flow.js?v=8-consent-quotes"></script>
+  <script src="passenger-reporting.js?v=nearby-optin3"></script>
   <script src="passenger-pin.js?v=stations1"></script>
   <script src="passenger-station-data.js?v=station-coverage1"></script>
   <script src="passenger-station-planner.js?v=station-pins2"></script>
