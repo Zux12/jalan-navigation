@@ -393,6 +393,73 @@ async function main(){
   for(const [key,value]of [['zoom',80],['tilt',100]])await page.locator('#passenger-nav-'+key).evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
   assert.equal(await page.locator('#jalan-home-menu-close').evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight;}),true,'bottom Close stays visible while Navigation is expanded');
   await page.screenshot({path:path.join(artifacts,'navigation-view-settings.png')});
+  // Expanded navigation menu: sticky Close must not make either privacy
+  // choice unreachable. Use browser wheel scrolling and physical touch
+  // hit-testing on the actual label, not synthetic change events.
+  const consentLabels=[
+   ['passenger-share-speed','Share my speed to help detect traffic (optional)','Kongsi kelajuan saya untuk membantu mengesan kesesakan (pilihan)'],
+   ['passenger-nearby-consent','Share my location for nearby community reports during this journey','Kongsi lokasi saya untuk laporan komuniti berhampiran sepanjang perjalanan ini']
+  ];
+  const menuPanel=page.locator('#jalan-home-menu-panel');
+  const consentState=()=>page.evaluate(()=>({
+   speed:document.getElementById('passenger-share-speed').checked,
+   nearby:document.getElementById('passenger-nearby-consent').checked,
+   saved:localStorage.getItem('jalan-traffic-sharing-v2')
+  }));
+  const hitGeometry=id=>page.evaluate(id=>{
+   const input=document.getElementById(id),label=input.closest('label'),r=label.getBoundingClientRect();
+   const i=input.getBoundingClientRect(),panel=document.getElementById('jalan-home-menu-panel'),p=panel.getBoundingClientRect();
+   const points=[r.top+2,(r.top+r.bottom)/2,r.bottom-2].flatMap(y=>[r.left+3,r.right-3].map(x=>[x,y]));
+   const x=i.left+i.width/2,y=i.top+i.height/2;
+   return {clear:r.top>=Math.max(0,p.top)&&r.bottom<=Math.min(innerHeight,p.bottom)&&
+     points.every(([x,y])=>label.contains(document.elementFromPoint(x,y)))&&document.elementFromPoint(x,y)===input,
+     x,y,scroll:panel.scrollTop,max:panel.scrollHeight-panel.clientHeight};
+  },id);
+  for(const height of [844,560])for(const language of ['en','ms']){
+   await page.setViewportSize({width:390,height});
+   await page.evaluate(code=>JalanLanguage.set(code),language);
+   for(const [id,en,ms] of consentLabels){
+    await page.waitForFunction(({id,expected})=>document.getElementById(id).closest('label').textContent.trim()===expected,
+      {id,expected:language==='en'?en:ms});
+   }
+   await menuPanel.evaluate(el=>{el.scrollTop=0;});
+   assert.deepEqual(await consentState().then(s=>[s.speed,s.nearby,s.saved==='on']),[false,false,false],'no implicit consent from menu/language/viewport');
+   for(const [id] of consentLabels){
+    // Start at the top and scroll in small steps so even a short viewport
+    // can expose each entire label independently above the sticky footer.
+    await menuPanel.evaluate(el=>{el.scrollTop=0;});
+    const panel=await menuPanel.boundingBox();
+    await page.mouse.move(panel.x+panel.width/2,panel.y+panel.height/2);
+    let g=await hitGeometry(id);
+    for(let step=0;!g.clear&&step<32;step++){
+     const old=g.scroll;
+     await page.mouse.wheel(0,48);
+     await page.waitForTimeout(90);
+     g=await hitGeometry(id);
+     if(g.scroll===old&&g.scroll>=g.max-1)break;
+    }
+    assert.ok(g.clear,'full consent label and input must be reachable: '+language+' '+height+' '+id+' '+JSON.stringify(g));
+    assert.equal(await page.locator('#'+id).isChecked(),false);
+    await page.touchscreen.tap(g.x,g.y);
+    assert.equal(await page.locator('#'+id).isChecked(),true,'explicit tap opts in');
+    const other=id==='passenger-share-speed'?'passenger-nearby-consent':'passenger-share-speed';
+    assert.equal(await page.locator('#'+other).isChecked(),false,'choices are independent');
+    if(id==='passenger-share-speed')assert.equal((await consentState()).saved,'on');
+    await page.touchscreen.tap(g.x,g.y);
+    assert.equal(await page.locator('#'+id).isChecked(),false,'explicit tap revokes');
+    if(id==='passenger-share-speed')assert.equal((await consentState()).saved,'off');
+   }
+   const close=page.locator('#jalan-home-menu-close');
+   assert.ok(await close.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'Close remains reachable');
+   await page.screenshot({path:path.join(artifacts,'consent-reachable-'+language+'-'+height+'.png')});
+   await close.tap();
+   assert.equal(await menuPanel.isVisible(),false);
+   await page.locator('#jalan-home-menu').tap();
+   await page.locator('#passenger-navigation-settings>summary').tap();
+   console.log('PASS expanded navigation consent reachability '+language+' 390x'+height);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>JalanLanguage.set('en'));
   await page.locator('#jalan-home-menu-close').click();
   for(const height of [560,844]){await page.setViewportSize({width:390,height});await page.evaluate(fix);await assertAnchor();}
 
