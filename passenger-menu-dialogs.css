@@ -8,14 +8,11 @@
 .jalan-menu-dialog label{display:block;font-weight:650;margin:0 0 9px}
 .jalan-menu-dialog fieldset label{display:flex;align-items:center;gap:8px;min-height:38px;margin:0}
 .jalan-menu-dialog input[type=radio]{accent-color:#136dec;width:18px;height:18px}
-.jalan-menu-dialog #passenger-voice-choice{box-sizing:border-box;width:100%;min-height:46px;padding:10px;
- border:1px solid #b8cadb;border-radius:10px;background:#fff;color:#172b45;font:14px system-ui}
 .jalan-menu-dialog button{width:100%;min-height:46px;border:0;border-radius:12px;padding:11px;
  cursor:pointer;font:750 16px system-ui}
 .jalan-dialog-secondary{background:#edf4fc;color:#185692;margin-top:12px}
 .jalan-dialog-ok{background:#136dec;color:white;margin-top:10px}
-.jalan-menu-dialog button:focus-visible,.jalan-menu-dialog select:focus-visible{outline:3px solid #6cb8ff;outline-offset:3px}
-#passenger-voice-status{font-size:13px;line-height:1.5;color:#52677e;min-height:38px}
+.jalan-menu-dialog button:focus-visible,.jalan-menu-dialog input:focus-visible{outline:3px solid #6cb8ff;outline-offset:3px}
 #jalan-home-menu-panel #jalan-menu-sound button{width:100%}
 
 #passenger-about-dialog {

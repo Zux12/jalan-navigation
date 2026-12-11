@@ -178,7 +178,6 @@ body.passenger-mode.passenger-route-search .jalan-home-sheet .results:not(.hidde
 #jalan-home-menu-panel h2{font:700 15px system-ui;margin:12px 0 9px}
 #jalan-home-menu-panel .jalan-home-menu-head{position:sticky;top:-14px;background:#fff;z-index:1}
 #jalan-home-menu-panel label{display:block;font:600 13px system-ui;margin:7px 0}
-#passenger-voice-choice{width:100%;min-height:44px;font:14px system-ui;background:#fff;color:#223241;border:1px solid #bdcbd6;border-radius:9px;padding:8px}
 #jalan-home-menu-panel .jalan-voice-settings{border-bottom:1px solid #e0e5eb;padding-bottom:5px}
 #jalan-home-menu-panel .passenger-nav-options,#jalan-home-menu-panel .passenger-controls{display:flex;flex-wrap:wrap;gap:7px}
 #jalan-home-menu-panel .passenger-nav-options button,#jalan-home-menu-panel .passenger-controls button{width:auto;flex:1 1 100px;margin:0}
