@@ -51,7 +51,8 @@ const trafficState=(state,message,route=routes[selectedRoute]||null)=>{
 };
 function invalidateIncidents(){incidentEpoch++;incidentAbort?.abort();incidentAbort=null;incidentLayer.clearLayers();publishIncidents({route:null,incidents:[],checkedAt:0});}
 function routeCleared(){token++;routeAbort?.abort();routeAbort=null;invalidateIncidents();}
-function hide(){active=false;activeTrafficKey='';clearInterval(timer);clearTimeout(debounce);invalidateIncidents();syncFlowTiles();trafficState('off','Traffic off');}
+// Reconnecting resets the old transport, not the user's selected-route display.
+ function hide(notifyOff=true){active=false;activeTrafficKey='';clearInterval(timer);clearTimeout(debounce);invalidateIncidents();syncFlowTiles();if(notifyOff)trafficState('off','Traffic off');}
 // Request travel mode as well: a complete route section is evidence that
 // TomTom processed the requested sections even when no toll is present.
 async function fetchRouteData(base,signal,legs){
@@ -410,7 +411,7 @@ function setNearbyTraffic(on){
 }
 function connect(){
  try{
-  const connectedKey=key();hide();activeTrafficKey=connectedKey;active=true;syncFlowTiles();trafficState('loading','Loading route traffic…');
+  const connectedKey=key();hide(false);activeTrafficKey=connectedKey;active=true;syncFlowTiles();trafficState('loading','Loading route traffic…');
   status('Live traffic enabled. Route reports use provider-linked TRAFFIC sections.');
   refreshRouteIncidents(true);
   timer=setInterval(()=>{if(active&&!document.hidden)incidents();},flowRefreshMs);

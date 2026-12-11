@@ -1313,8 +1313,12 @@ async function main(){
         {sectionType:'TRAFFIC',startPointIndex:1,endPointIndex:2,magnitudeOfDelay:2},
         {sectionType:'TRAFFIC',startPointIndex:3,endPointIndex:4,magnitudeOfDelay:3}]}];
     selectedRoute=0;renderRoutes();
+    window.__journeyTrafficStates=[];
+    window.addEventListener('jalan:traffic-layer-status',e=>window.__journeyTrafficStates.push(e.detail?.state));
   });
   await page.locator('#passenger-go').click();
+  assert.equal(await page.evaluate(()=>window.__journeyTrafficStates.includes('off')),false,
+    'Go transport reset must not emit the user-visible Traffic Off event');
   await page.waitForFunction(()=>document.getElementById('passenger-journey-sheet').offsetHeight>60);
   const journeyState=()=>page.locator('#passenger-journey-sheet').getAttribute('data-expanded');
   const arrivalWeather=page.locator('#passenger-arrival-weather');
