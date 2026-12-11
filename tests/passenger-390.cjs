@@ -1200,8 +1200,12 @@ async function main(){
   // after the existing Off -> stale snapshot -> Stop sequence, not during it.
   const flowStopped=flowRequests;
   assert.equal(await page.evaluate(()=>window.__trafficLayerStatus?.state),'off');
+  assert.equal(await page.evaluate(()=>routes.length),0,'Stop clears old routes before a new selection');
+  await setupTrafficRoute();
   const selectedFreshAlternative=await page.evaluate(()=>{
-    const r=routes[selectedRoute],alternative={...r,trafficSectionsCheckedAt:Date.now()};
+    const r=routes[selectedRoute];
+    const alternative={...r,duration:r.duration+60,trafficSectionsCheckedAt:Date.now(),
+      geometry:{type:'LineString',coordinates:[[101.6869,3.139],[101.6927,3.1452],[101.6953,3.1478]]}};
     routes.push(alternative);selectRoute(routes.length-1);
     return routes[selectedRoute]===alternative&&JalanTomTom.canSampleRouteFlow(alternative)===false;
   });
