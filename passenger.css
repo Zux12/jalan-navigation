@@ -297,3 +297,6 @@ body.passenger-guiding .passenger-turn:has(#passenger-junction-guide:not([hidden
 #passenger-junction-guide[data-view="fork"] .other{stroke-width:8}
 #passenger-junction-guide[data-view="fork"] .recommended{stroke-width:9}
 #passenger-junction-guide .junction-tip{fill:#45a8ff}
+
+/* Keep the experimental passenger-only boundary visible throughout guidance. */
+#passenger-active-mode{font:700 11px/1.3 system-ui,sans-serif;color:#f9dc90;letter-spacing:.01em;overflow-wrap:anywhere}

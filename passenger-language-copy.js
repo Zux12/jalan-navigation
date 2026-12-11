@@ -187,6 +187,7 @@
     'Passenger-only · experimental 2.5D preview, not verified driving guidance. The driver must not operate this screen.': 'Untuk penumpang sahaja · pratonton percubaan 2.5D. Panduan pemanduan belum disahkan. Pemandu tidak boleh menggunakan skrin ini.',
     'Go': 'Pergi',
     'Go — Passenger Preview': 'Pergi — Pratonton Penumpang',
+    'Passenger only · 2.5D preview': 'Penumpang sahaja · pratonton 2.5D',
     'Turn on location to start navigation': 'Hidupkan akses lokasi untuk memulakan navigasi',
     'JALAN needs your location to follow your vehicle and tell you when to turn.': 'JALAN memerlukan lokasi anda untuk menjejaki kenderaan dan memberitahu anda bila perlu membelok.',
     'Open Settings': 'Buka Tetapan',

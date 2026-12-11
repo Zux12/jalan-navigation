@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://unpkg.com https://tile.openstreetmap.org https://api.tomtom.com https://maps.gstatic.com https://maps.googleapis.com https://lh3.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:; connect-src 'self' https://api.met.no https://tiles.openfreemap.org https://api.tomtom.com https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://mterm2026-559f9bf571b5.herokuapp.com https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; worker-src 'self' blob:; frame-src 'none'; upgrade-insecure-requests" />
   <link rel="preload" href="fonts/DancingScript.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="stylesheet" href="passenger-launch.css?v=5" />
-  <script src="passenger-language-copy.js?v=destination-route2-optin2-preview2"></script>
+  <script src="passenger-language-copy.js?v=destination-route2-optin2-preview3"></script>
   <script src="passenger-language.js?v=1"></script>
   <script src="passenger-launch.js?v=map-only-zoom1"></script>
   <meta name="theme-color" content="#ffffff" />
@@ -23,8 +23,8 @@
   <title>JALAN 4.8.0 — Testing</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="style.css?v=4-7-1" />
-  <link rel="stylesheet" href="passenger.css?v=offline1-status2-toll-inline1" />
-  <link rel="stylesheet" href="passenger-home-sheet.css?v=search-keyboard2-credit3" />
+  <link rel="stylesheet" href="passenger.css?v=offline1-status2-toll-inline2" />
+  <link rel="stylesheet" href="passenger-home-sheet.css?v=search-keyboard2-credit4" />
   <link rel="stylesheet" href="passenger-menu-dialogs.css?v=9" />
   <link rel="stylesheet" href="passenger-vehicle-icons.css?v=vehicle-recents1" />
   <link rel="stylesheet" href="passenger-reporting.css?v=community2" />
@@ -78,7 +78,7 @@
       </svg>
     </div>
     <div id="passenger-map-gestures" class="passenger-map-gestures" aria-label="Pan with one finger; pinch to zoom and twist two fingers to rotate the 2.5D map"></div>
-    <button id="passenger-turn-toggle" class="passenger-turn" type="button" aria-expanded="false" aria-controls="passenger-turn-list"><span id="passenger-turn-arrow" aria-hidden="true">↑</span><span class="passenger-turn-copy"><strong id="passenger-instruction">Acquiring GPS…</strong><small id="passenger-next">Following selected route</small></span><span class="passenger-turn-chevron" aria-hidden="true">⌄</span><span id="passenger-junction-guide" hidden role="img"></span></button>
+    <button id="passenger-turn-toggle" class="passenger-turn" type="button" aria-expanded="false" aria-controls="passenger-turn-list"><span id="passenger-turn-arrow" aria-hidden="true">↑</span><span class="passenger-turn-copy"><span id="passenger-active-mode">Passenger only · 2.5D preview</span><strong id="passenger-instruction">Acquiring GPS…</strong><small id="passenger-next">Following selected route</small></span><span class="passenger-turn-chevron" aria-hidden="true">⌄</span><span id="passenger-junction-guide" hidden role="img"></span></button>
     <div id="passenger-camera-alert" class="passenger-camera-alert" hidden><span aria-hidden="true">📷</span> <strong>Speed camera ahead</strong> <span id="passenger-camera-distance"></span></div>
     <div id="passenger-offline-banner" class="passenger-offline-banner" role="status" aria-atomic="true" hidden>
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m3 3 18 18M2 8.5a16 16 0 0 1 3-1.8m4.1-1.2A16 16 0 0 1 22 8.5M5 12a11 11 0 0 1 3.6-2.1m5.7-.3a11 11 0 0 1 4.7 2.4m-11 3.5a6.3 6.3 0 0 1 6.8-1.1"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>

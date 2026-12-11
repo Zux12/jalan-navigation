@@ -820,16 +820,17 @@ async function main(){
   const homeCredit=live.locator('#jalan-home-credits');
   await live.waitForFunction(()=>document.querySelector('#jalan-home-sheet').dataset.state==='b');
   await live.waitForFunction(()=>!document.querySelector('#jalan-home-credits').classList.contains('show-map-credits'));
-  assert.equal(await homeCredit.isVisible(),false,'stage B is clear after the five-second window');
+  assert.equal(await homeCredit.isVisible(),true,'vector attribution remains visible after the startup window');
   await live.locator('#jalan-sheet-handle').press('ArrowDown');
-  assert.equal(await homeCredit.locator('a:visible').count(),0,'returning to stage A keeps both map credits collapsed');
+  assert.equal(await homeCredit.locator('a:visible').count(),2,'both vector attribution links remain visible on returning to stage A');
   await live.waitForTimeout(550);
   assert.equal(await live.locator('#jalan-home-sheet').getAttribute('data-state'),'a');
   const mapCredits=live.locator('#map .maplibregl-ctrl-attrib, #map .leaflet-control-attribution');
   assert.equal(await mapCredits.count(),0,'no credit strip over the initial map');
   await live.evaluate(routeFixture);
   await live.locator('#passenger-route-list button').nth(1).tap();
-  assert.equal(await mapCredits.count(),0,'no credit overlay on route selection');
+  assert.equal(await mapCredits.count(),0,'custom attribution avoids a duplicate native control');
+   assert.equal(await homeCredit.locator('a:visible').count(),2,'both data credits remain visible during route selection');
   // Restore the route used by the GPS and trail fixture.
   await live.locator('#passenger-route-list button').first().tap();
   await live.locator('#passenger-go').click();
@@ -907,7 +908,17 @@ async function main(){
   assert.equal(await live.evaluate(()=>JalanVectorMap.active),true);
   assert.equal(await live.locator('.maplibregl-ctrl-attrib-button').isVisible(),false,
     'no persistent black information button remains on the native map');
-  assert.equal(await mapCredits.count(),0,'no credit overlay during active guidance');
+  assert.equal(await mapCredits.count(),0,'custom attribution avoids a duplicate native control during guidance');
+   assert.equal(await homeCredit.locator('a:visible').count(),2,'both data credits remain visible during active guidance');
+   const creditRect=await homeCredit.boundingBox(),sheetRect=await live.locator('#passenger-journey-sheet').boundingBox();
+   assert.ok(creditRect&&sheetRect&&creditRect.y>=0&&creditRect.y+creditRect.height<=sheetRect.y+1,'attribution is above the active journey sheet');
+   const activeMode=live.locator('#passenger-active-mode');
+   assert.equal(await activeMode.isVisible(),true);
+   assert.equal(await activeMode.textContent(),'Passenger only · 2.5D preview');
+   await live.evaluate(()=>JalanLanguage.set('ms'));
+   await live.waitForFunction(()=>document.getElementById('passenger-active-mode').textContent==='Penumpang sahaja · pratonton 2.5D');
+   await live.evaluate(()=>JalanLanguage.set('en'));
+   await live.waitForFunction(()=>document.getElementById('passenger-active-mode').textContent==='Passenger only · 2.5D preview');
   assert.equal(await live.locator('#passenger-traffic-summary').count(),0);
   assert.equal(await live.evaluate(()=>getComputedStyle(document.getElementById('passenger-distance')).fontSize===
     getComputedStyle(document.getElementById('passenger-eta')).fontSize),true);
