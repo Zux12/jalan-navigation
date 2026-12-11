@@ -105,14 +105,6 @@
     'Alerts only': 'Makluman sahaja',
     'Mute': 'Senyap',
     'Voice': 'Suara',
-    'Play sample': 'Dengar contoh',
-    'Automatic · device default': 'Automatik · suara lalai peranti',
-    'Choose an available device voice and play a sample.': 'Pilih suara pada peranti dan dengar contohnya.',
-    'Voice playback is unavailable in this browser.': 'Pelayar ini tidak dapat memainkan suara.',
-    'Saved voice is unavailable on this device. Using the device default.': 'Suara pilihan tidak tersedia pada peranti ini. Suara lalai akan digunakan.',
-    'Playing sample…': 'Memainkan contoh suara…',
-    'Could not play a sample on this device.': 'Contoh suara gagal dimainkan pada peranti ini.',
-    'Could not play a sample. Try another voice.': 'Contoh suara gagal dimainkan. Cuba suara lain.',
 
     // Search and saved places
     'Where to?': 'Hendak ke mana?',

@@ -35,8 +35,10 @@ module.exports=async function passengerLanguage(page){
  assert.equal(await about.getByRole('link',{name:'Privasi & terma'}).getAttribute('href'),'https://igniteinnov.com/jalan/policy.html?lang=ms');
  await about.getByRole('button',{name:'Selesai'}).click();
  await menu.click();await page.locator('#passenger-voice').click();
- assert.equal(await page.locator('#passenger-voice-choice option:checked').textContent(),'Rakaman Bahasa Melayu');
- assert.match(await page.locator('#passenger-voice-status').textContent(),/Nama jalan dipaparkan/);
+ const sound=page.locator('#passenger-sound-dialog');
+ for(const name of ['Panduan penuh','Makluman sahaja','Senyap']) assert.equal(await sound.getByRole('radio',{name,exact:true}).isVisible(),true);
+ assert.equal(await sound.getByRole('combobox').count(),0);
+ assert.equal(await sound.getByRole('button',{name:'Dengar contoh'}).count(),0);
  await page.locator('#passenger-sound-ok').click();await page.locator('#jalan-home-menu-close').click();
  await reload();
  assert.equal(await choice.inputValue(),'ms');
