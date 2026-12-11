@@ -125,11 +125,11 @@ async function main(){
     speechSynthesis.dispatchEvent(new Event('voiceschanged'));
   });
   await page.locator('#passenger-voice').click();
-  await page.locator('#passenger-voice-choice').selectOption({label:'Test English US · en-US'});
-  await page.locator('#passenger-voice-preview').click();
-  assert.equal(await page.evaluate(()=>window.__spoken.at(-1).voice),'Test English US');
-  assert.match(await page.locator('#gps-voice').textContent(),/Mute/,'sample does not enable navigation speech');
-  assert.equal(await page.evaluate(()=>JalanVoice.getState().preference),'','sample does not save pending voice');
+  const sound=page.locator('#passenger-sound-dialog');
+  assert.deepEqual(await sound.getByRole('radio').evaluateAll(items=>items.map(item=>item.value)),['full','alerts','mute']);
+  assert.equal(await sound.getByRole('combobox').count(),0);
+  assert.equal(await sound.getByRole('button',{name:'Play sample'}).count(),0);
+  assert.equal(await sound.getByRole('radio',{name:'Mute',exact:true}).isChecked(),true);
   fs.mkdirSync(path.join(root,'test-artifacts'),{recursive:true});
   await page.screenshot({path:path.join(root,'test-artifacts/passenger-voice-menu.png')});
   await page.locator('#passenger-sound-ok').click();
@@ -998,14 +998,9 @@ async function main(){
   assert.equal(await page.locator('#passenger-overview').isVisible(),false);
   await page.goto(base+'/index.html?mode=passenger',{waitUntil:'load'});
   assert.equal(await page.locator('#passenger-setup').count(),0,'provider entry controls removed');
-  assert.equal(await page.evaluate(()=>JalanVoice.getState().unavailable),true);
-  await page.evaluate(()=>{
-    window.__testVoices=[{voiceURI:'test-voice-us',name:'Test English US',lang:'en-US',localService:true}];
-    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
-  });
   await page.locator('#jalan-home-menu').click();
   await page.locator('#passenger-voice').click();
-  assert.equal(await page.locator('#passenger-voice-choice option:checked').textContent(),'Test English US · en-US');
+  assert.equal(await sound.getByRole('radio',{name:'Mute',exact:true}).isChecked(),true);
   await page.keyboard.press('Escape');
   await page.locator('#jalan-home-menu').click();
   // Actual passenger Go -> provider route-linked TRAFFIC sections -> reports.

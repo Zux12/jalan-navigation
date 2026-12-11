@@ -3,7 +3,6 @@
 (() => {
  'use strict';
  const malay = {
-   'preview': [0.15, 7.1643],
    'follow': [7.4642, 1.8561],
    'straight': [9.4703, 1.49],
    'left': [11.1103, 0.8877],
@@ -59,7 +58,6 @@
  };
  // English fallback spoken by Flite's SLT voice. Cue times are decoded seconds.
  const english = {
- 'preview': [0.1000, 5.9400],
  'follow': [6.1400, 1.3650],
  'straight': [7.6050, 1.2200],
  'left': [8.9250, 1.0850],
@@ -220,7 +218,7 @@
     if(value==='speed camera ahead')return play(['speed-camera'],done);
     return play([known(value)?value:(alertKeys.get(value)||'follow')],done);
   }
-  return {available:!!AudioEngine,unlock,cancel,speak,alert,preview:done=>play(['preview'],done)};
+  return {available:!!AudioEngine,unlock,cancel,speak,alert};
  }
  window.JalanMalayAudio=player(malay,'audio/ms-guidance.mp3?v=2');
  window.JalanEnglishAudio=player(english,'audio/en-guidance.mp3?v=1');

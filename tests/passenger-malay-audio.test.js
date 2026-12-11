@@ -31,18 +31,18 @@ test('Malay fallback primes one local audio bank and schedules a distance and tu
 });
 test('a new prompt, mute, or hidden page prevents pending/stale recorded playback',async()=>{
  const s=scenario(),statuses=[];
- s.audio.preview(status=>statuses.push(status));s.audio.cancel();await flush();
+ s.audio.speak('left',50,status=>statuses.push(status));s.audio.cancel();await flush();
  assert.equal(s.tracks.length,0);assert.deepEqual(statuses,['done']);
  s.audio.speak('roundabout-2',50);await flush();assert.equal(s.tracks.length,1);
  s.audio.alert('You are near your destination.');await flush();
  assert.equal(s.tracks[0].stopped,true);s.document.hidden=true;s.audio.cancel();
- assert.equal(s.tracks[1].stopped,true);assert.equal(s.audio.preview(),false);
+ assert.equal(s.tracks[1].stopped,true);assert.equal(s.audio.speak('left',50),false);
 });
 test('failed Malay audio download reports failure and can retry in the same session',async()=>{
  const s=scenario(),statuses=[];s.fail(true);
- s.audio.preview(status=>statuses.push(status));await flush();
+ s.audio.speak('left',50,status=>statuses.push(status));await flush();
  assert.deepEqual(statuses,['error']);s.fail(false);
- s.audio.preview(status=>statuses.push(status));await flush();s.tracks.at(-1).onended();
+ s.audio.speak('left',50,status=>statuses.push(status));await flush();s.tracks.at(-1).onended();
  assert.deepEqual(statuses,['error','done']);assert.equal(s.requests.length,2);
 });
 test('the bundled Malay camera warning has its own recording and optional distance',async()=>{
