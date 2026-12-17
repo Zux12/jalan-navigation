@@ -43,3 +43,13 @@ test('LPT gazette corrections and unchanged reverse/control fares',()=>{
    assert.equal(data.rates[id(entry)][id(exit)],sen,entry+' -> '+exit);
  }
 });
+
+// P.U. (A) 316/2026 First Schedule, exit Kerteh (Class 1, not Class 2).
+test('LPT2 Ajil to Kerteh uses Class 1 and retains the reverse and adjacent controls',()=>{
+ const id=name=>data.plazas.indexOf('LPT/'+name);
+ for(const [entry,exit,sen] of [["AJIL","KERTEH",877],["KERTEH","AJIL",877],["AJIL","KIJAL",1000],["AJIL","PAKA",746]]){
+   assert.ok(id(entry)>=0&&id(exit)>=0);
+   assert.equal(data.rates[id(entry)][id(exit)],sen,entry+' -> '+exit);
+ }
+ assert.equal(data.rates[data.plazas.indexOf('?PELABUHAN KUANTAN')],null);
+});

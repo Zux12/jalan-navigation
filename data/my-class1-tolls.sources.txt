@@ -29,6 +29,16 @@ in sen: Telemung to Karak 3827 (2090 + 1737), Cheneh to Gambang 682 (420 + 262).
 Reverse directions and Cukai to Gambang (797) were already correct. No change
 to gate geometry, unpriced Kuantan Port or temporary discount treatment.
 
+LPT2 follow-through: P.U. (A) 316/2026, effective 4 September 2026,
+First Schedule, exit Kerteh: Ajil Class 1 = 877 sen, not Class 2 = 2140.
+Gazette text mirror (official PDF not retrieved):
+https://mylaw.my/legislation/perintah-jalan-jalan-persekutuan-pengurusan-persendirian-pungutan-tol-lebuh-raya-pantai-timur-fasa-2-pindaan-no-2-2026
+Secondary 2026 table (110 ordered existing LPT2 pairs, 109 matched before
+and 110 after correction; not an independent official full-table verification):
+https://www.panduanmalaysia.com/kadar-tol-lpt2-lebuhraya-pantai-timur-2/
+Kuantan Port schedule recovered, but keep plaza unpriced until both directed
+fare components and physical gate/mainline discrimination are validated.
+
 Reference sources for plaza mapping, additional fixed fares and EKVE:
 PLUS fare calculator and PLUS plaza layer
 https://www.plus.com.my/
