@@ -4,7 +4,7 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const code=fs.readFileSync(path.join(__dirname,'..','passenger-route-traffic.js'),'utf8');
 const point=(east,north=0)=>[101.68+east/(111320*Math.cos(3.14*Math.PI/180)),3.14+north/111320];
 const geometry=[point(0),point(100),point(200),point(300)];
-function scene({flow=null,clock=null}={}){
+function scene({flow=null,clock=null,fetchFlow=null}={}){
  const handlers=new Map(),keyListeners=new Map(),all=[],urls=[];
  const layerGroup=()=>{const layers=[];const group={
   addTo(){return group;},clearLayers(){layers.length=0;},getLayers(){return layers;}
@@ -17,7 +17,8 @@ function scene({flow=null,clock=null}={}){
  const status={textContent:'',setAttribute(){}};
  const document={hidden:false,createElement:()=>status,
   getElementById:id=>id==='tt-key'?key:null,body:{append(){}}};
- const window={addEventListener(name,fn){const listeners=handlers.get(name)||[];
+ let allowed=false,connectedKey='';
+ const window={JalanTomTom:{canSampleRouteFlow:r=>allowed&&key.value===connectedKey&&r===ctx.routes[ctx.selectedRoute]&&r?.provider==='tomtom'},addEventListener(name,fn){const listeners=handlers.get(name)||[];
   listeners.push(fn);handlers.set(name,listeners);}};
  let routes=[],selectedRoute=0;
  const ctx={window,document,map:{},L,location:{search:'?mode=passenger'},
@@ -25,6 +26,7 @@ function scene({flow=null,clock=null}={}){
   setInterval:()=>1,clearInterval:()=>{},routes,selectedRoute,
   fetch:async(url)=>{
    urls.push(String(url));
+   if(fetchFlow)return fetchFlow();
    return {ok:flow!==null,json:async()=>({flowSegmentData:flow})};
   }};
  vm.runInNewContext(code,ctx,{filename:'passenger-route-traffic.js'});
@@ -33,7 +35,10 @@ function scene({flow=null,clock=null}={}){
  const setKey=value=>{key.value=value;
   for(const fn of keyListeners.get('input')||[])fn();
  };
- return {api:window.JalanRouteTraffic,ctx,status,all,urls,dispatch,tick,setKey};
+ const ready=()=>{allowed=true;connectedKey=key.value;dispatch('jalan:traffic-layer-status',{state:'ready',route:ctx.routes[ctx.selectedRoute]});};
+ const off=()=>{allowed=false;dispatch('jalan:traffic-layer-status',{state:'off'});};
+ const silentKey=value=>{key.value=value;};
+ return {api:window.JalanRouteTraffic,ctx,status,all,urls,dispatch,tick,setKey,ready,off,silentKey};
 }
 const route=(sections)=>({provider:'tomtom',geometry:{type:'LineString',coordinates:geometry},
  trafficSections:sections,trafficSectionsCheckedAt:Date.now(),legs:[{steps:[]} ]});
@@ -103,7 +108,7 @@ test('selected TomTom route requests bounded flow samples only; no nearby road o
  const flow={currentSpeed:55,freeFlowSpeed:80,confidence:.9,
   coordinates:{coordinate:geometry.map(([longitude,latitude])=>({longitude,latitude}))}};
  const s=scene({flow}),r=route([section(0,1,3)]);
- s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');await s.tick();
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
  const requests=s.urls.length;
  s.dispatch('jalan:routes-rendered');await s.tick();
  assert.equal(s.urls.length,requests,'repaint must not spend more key-bearing flow requests');
@@ -125,7 +130,7 @@ test('the local slowdown question reads only recent free-flow data on the matche
  const clock={now:Date.now()},flow={currentSpeed:25,freeFlowSpeed:70,confidence:.9,
   coordinates:{coordinate:geometry.map(([longitude,latitude])=>({longitude,latitude}))}};
  const s=scene({flow,clock}),r=route([]);
- s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');await s.tick();
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
  const count=s.urls.length;
  assert.equal(s.api.freeFlowAt(r,1,point(150)),70);
  assert.equal(s.api.freeFlowAt(r,0,point(0)),null);
@@ -139,7 +144,7 @@ test('revoking TomTom key while provider response is pending prevents stale flow
  const flow={currentSpeed:15,freeFlowSpeed:80,confidence:.9,
   coordinates:{coordinate:geometry.map(([longitude,latitude])=>({longitude,latitude}))}};
  const s=scene({flow}),r=route([]);
- s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();
  assert.ok(s.urls.length>0,'request begins for explicitly configured key');
  s.setKey('');await s.tick();
  assert.equal(s.api.getState().active,false,'key revocation clears selected traffic layer');
@@ -148,7 +153,7 @@ test('revoking TomTom key while provider response is pending prevents stale flow
 
 test('journey traffic snapshot reuses existing evidence, expires and clears on key revocation',async()=>{
  const clock={now:Date.now()},s=scene({clock}),r=route([section(1,2,2)]);
- r.trafficSectionsCheckedAt=clock.now;s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');await s.tick();
+ r.trafficSectionsCheckedAt=clock.now;s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
  const count=s.urls.length,a=s.api.getJourneySnapshot();
  assert.equal(a.route,r);assert.ok(a.total>290);assert.equal(a.segments[0].type,'moderate');
  a.segments[0].type='heavy';assert.equal(s.api.getJourneySnapshot().segments[0].type,'moderate');
@@ -165,4 +170,142 @@ test('community colours cover exact cell boundaries, preserve closures, and rest
  assert.deepEqual(Array.from(types(),x=>Array.from(x)),[[0,52,'light'],[52,100,'heavy'],[100,200,'closed']]);
  observed=[{start:52,end:152,type:'smooth'}];
  assert.deepEqual(Array.from(types(),x=>Array.from(x)),[[0,100,'light'],[100,200,'closed']]);
+});
+
+const flowOn=coords=>({currentSpeed:20,freeFlowSpeed:80,confidence:.9,
+ coordinates:{coordinate:coords.map(([longitude,latitude])=>({longitude,latitude}))}});
+test('a crossing flow segment must not paint selected-route traffic',()=>{
+ const s=scene(),p=s.api.makePath(geometry);
+ for(const angle of [45,60,90]){
+  const a=angle*Math.PI/180;
+  const flow=flowOn([point(150-100*Math.cos(a),-100*Math.sin(a)),
+   point(150+100*Math.cos(a),100*Math.sin(a))]);
+  assert.equal(s.api.makeFlowMatch(p,150,flow),null,`crossing at ${angle} degrees`);
+ }
+});
+
+test('degenerate flow and a short endpoint touch are not a road-stretch match',()=>{
+ const s=scene(),p=s.api.makePath(geometry);
+ assert.equal(s.api.makeFlowMatch(p,150,flowOn([point(150),point(150)])),null);
+ assert.equal(s.api.makeFlowMatch(p,150,flowOn([point(150),point(155)])),null);
+ assert.equal(s.api.makeFlowMatch(p,150,flowOn([point(160),point(260,100)])),null);
+});
+
+
+test('disconnected parallel touches cannot accumulate a flow match',()=>{
+ const s=scene(),p=s.api.makePath(geometry);
+ const touches=[point(80),point(100),point(100,100),point(140,100),
+  point(140),point(160),point(160,100),point(200,100),point(200),point(220)];
+ assert.equal(s.api.makeFlowMatch(p,150,flowOn(touches)),null);
+});
+
+test('parallel/opposite/coincident geometry remains explicitly unverified, never direction proof',()=>{
+ const s=scene(),p=s.api.makePath(geometry);
+ for(const coords of [geometry,[...geometry].reverse(),geometry.map(([x,y])=>[x,y+8/111320])]){
+  const match=s.api.makeFlowMatch(p,150,flowOn(coords));
+  assert.ok(match,'geometry alone cannot identify travel direction or grade');
+  assert.equal(match.directionVerified,false);
+  assert.equal(match.gradeVerified,false);
+ }
+ const tooFar=geometry.map(([x,y])=>[x,y+20/111320]);
+ assert.equal(s.api.makeFlowMatch(p,150,flowOn(tooFar)),null);
+ const invalid=flowOn(geometry);invalid.confidence=1.5;
+ assert.equal(s.api.makeFlowMatch(p,150,invalid),null);
+});
+
+test('rejected crossing flow does not reach coloured overlays while route incidents remain',async()=>{
+ const s=scene({flow:flowOn([point(150,-100),point(150,100)])}),r=route([]);
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();
+ await s.tick();
+ assert.equal(s.api.getState().sampledFlow,false);
+ assert.equal(s.api.getState().overlayCount,0);
+ r.trafficSections=[section(0,1,2)];s.dispatch('jalan:incidents-updated');
+ assert.ok(s.api.getState().overlayCount>0,'authoritative route-indexed incident survives');
+});
+
+
+test('rendered flow and incidents end at exact evidence boundaries, without 20m cell expansion',async()=>{
+ const s=scene({flow:flowOn([point(125),point(175)])}),r=route([]);
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();
+ await s.tick();
+ const line=s.all.at(-1);
+ assert.ok(line);
+ assert.ok(Math.abs(line.points[0][1]-point(125)[0])<1e-9);
+ assert.ok(Math.abs(line.points.at(-1)[1]-point(175)[0])<1e-9);
+ const irregular=[point(0),point(73),point(137),point(300)];
+ const incident=s.api.classify({...route([section(1,2,3)]),
+  geometry:{type:'LineString',coordinates:irregular}});
+ assert.equal(incident.length,1);
+ assert.ok(Math.abs(incident[0].start-73)<.001);
+ assert.ok(Math.abs(incident[0].end-137)<.001);
+});
+
+
+test('exact boundary sweep keeps strongest overlapping incident and preserves unknown gaps',()=>{
+ const s=scene();
+ const r={...route([section(0,3,1),section(1,2,3)]),
+  geometry:{type:'LineString',coordinates:[point(0),point(73),point(137),point(251),point(300)]}};
+ const pieces=s.api.classify(r);
+ assert.deepEqual(Array.from(pieces,p=>p.type),['light','heavy','light']);
+ for(const [i,start,end] of [[0,0,73],[1,73,137],[2,137,251]]){
+  assert.ok(Math.abs(pieces[i].start-start)<.001);
+  assert.ok(Math.abs(pieces[i].end-end)<.001);
+ }
+ assert.equal(s.api.classify({...r,trafficSectionsCheckedAt:Date.now()-11*60*1000}).length,0);
+});
+
+
+test('route selection alone, loading and stale wrong-route ready cannot authorize flow; off remains off',async()=>{
+ const s=scene({flow:flowOn(geometry)}),r=route([section(0,1,2)]),other=route([]);
+ s.ctx.routes=[r,other];s.dispatch('jalan:routes-rendered');
+ assert.equal(s.urls.length,0);
+ assert.ok(s.api.getState().overlayCount>0,'indexed traffic does not need extra requests');
+ s.dispatch('jalan:traffic-layer-status',{state:'loading',route:r});assert.equal(s.urls.length,0);
+ s.ready();await s.tick();const count=s.urls.length;assert.ok(count>0);
+ s.ctx.selectedRoute=1;s.dispatch('jalan:routes-rendered');
+ s.dispatch('jalan:traffic-layer-status',{state:'ready',route:r});assert.equal(s.urls.length,count);
+ s.ready();await s.tick();assert.ok(s.urls.length>count);
+ s.off();const stopped=s.urls.length;
+ s.ctx.selectedRoute=0;s.dispatch('jalan:routes-rendered');
+ s.dispatch('jalan:traffic-layer-status',{state:'ready',route:r});await s.tick();
+ assert.equal(s.urls.length,stopped);assert.equal(s.api.getState().sampledFlow,false);
+ assert.ok(s.api.getState().overlayCount>0);
+});
+test('abort-ignoring response after off or silent key change cannot restore extra flow',async()=>{
+ for(const revoke of [s=>s.off(),s=>s.silentKey('OTHER_TEST_KEY_12345')]){
+  let resolve;const pending=new Promise(r=>{resolve=r;});
+  const s=scene({fetchFlow:()=>pending}),r=route([]);
+  s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();
+  assert.ok(s.urls.length>0);revoke(s);
+  resolve({ok:true,json:async()=>({flowSegmentData:flowOn(geometry)})});await s.tick();
+  assert.equal(s.api.getState().sampledFlow,false);assert.equal(s.api.getState().overlayCount,0);
+  assert.equal(s.api.freeFlowAt(r,1,point(150)),null);
+ }
+});
+test('cached flow baseline disappears on silent key replacement or current-route stale state',async()=>{
+ for(const revoke of [s=>s.silentKey('OTHER_TEST_KEY_12345'),s=>s.dispatch('jalan:traffic-layer-status',{state:'stale',route:s.ctx.routes[0]})]){
+  const s=scene({flow:flowOn(geometry)}),r=route([]);
+  s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
+  assert.equal(s.api.freeFlowAt(r,1,point(150)),80);
+  revoke(s);assert.equal(s.api.freeFlowAt(r,1,point(150)),null);
+  assert.equal(s.api.getJourneySnapshot().segments.length,0);
+ }
+});
+
+
+test('traffic Off hides selected provider colours across repaints, preserves community cells, and restores only on authorized ready',async()=>{
+ const s=scene({flow:flowOn(geometry)}),r=route([section(0,1,3)]);
+ s.ctx.routes=[r];s.dispatch('jalan:routes-rendered');s.ready();await s.tick();
+ const count=s.urls.length;assert.ok(count>0);assert.ok(s.api.getJourneySnapshot().segments.length>0);
+ s.off();assert.equal(s.api.getJourneySnapshot().segments.length,0);assert.equal(s.api.getState().overlayCount,0);
+ s.dispatch('jalan:routes-rendered');s.dispatch('jalan:incidents-updated');
+ s.dispatch('jalan:traffic-layer-status',{state:'ready',route:r});await s.tick();
+ assert.equal(s.urls.length,count);assert.equal(s.api.getJourneySnapshot().segments.length,0);
+ s.ctx.window.JalanCommunityFlow={sections:()=>[{start:110,end:140,type:'light'}]};
+ s.dispatch('jalan:community-flow');
+ assert.deepEqual(Array.from(s.api.getJourneySnapshot().segments,p=>p.type),['light']);
+ assert.equal(s.api.getState().overlayCount,1);assert.equal(s.urls.length,count);
+ s.ready();await s.tick();
+ assert.ok(s.api.getJourneySnapshot().segments.some(p=>p.type==='heavy'));
+ assert.ok(s.urls.length>count);
 });

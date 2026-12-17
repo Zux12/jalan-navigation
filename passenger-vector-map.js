@@ -368,6 +368,8 @@
    // A light, quiet road map. Provider attribution remains in the source metadata.
    const layers=gl.getStyle().layers;
    layers.forEach(layer=>{
+     // Passenger Preview is a tilted flat map, not a 3D-building view.
+     if(layer.type==='fill-extrusion')gl.setLayoutProperty(layer.id,'visibility','none');
      if(layer.type==='line'&&layer['source-layer']==='transportation'&&
        /^(highway_(minor|major|motorway)|tunnel_motorway)/.test(layer.id)){
        // Widen the road surface and its casing together, including bridges/tunnels.
@@ -386,13 +388,6 @@
      }
      if(layer.type==='fill'&&layer['source-layer']==='building')gl.setPaintProperty(layer.id,'fill-color','#e1dfda');
    });
-   const building=layers.find(layer=>layer['source-layer']==='building');
-   const labels=layers.find(layer=>layer.type==='symbol');
-   if(building)gl.addLayer({id:'jalan-buildings',type:'fill-extrusion',source:building.source,
-     'source-layer':'building',minzoom:15,filter:['all',['has','render_height'],['!=',['get','hide_3d'],true]],
-     paint:{'fill-extrusion-color':'#dedcd6','fill-extrusion-opacity':.6,
-       'fill-extrusion-height':['coalesce',['get','render_height'],0],
-       'fill-extrusion-base':['coalesce',['get','render_min_height'],0]}},labels?.id);
    gl.addSource('jalan-routes',{type:'geojson',maxzoom:20,tolerance:0,data:{type:'FeatureCollection',features:[]}});
    gl.addLayer({id:'jalan-route-casing',type:'line',source:'jalan-routes',layout:{'line-cap':'round','line-join':'round'},
      paint:{'line-color':'#ffffff','line-width':lineWidth(2),'line-opacity':['get','opacity']}});

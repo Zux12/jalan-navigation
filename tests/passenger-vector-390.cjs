@@ -142,8 +142,8 @@ async function main(){
   });
   await page.locator('#jalan-launch').waitFor({state:'hidden'});
   await page.waitForTimeout(550);
-  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,false],['b',true,false],['c',true,false],['b',true,false],['a',true,false]],
-    'the separate OpenMapTiles credit is the only link on the vector map');
+  assert.deepEqual(await page.evaluate(()=>window.__creditStages),[['a',true,true],['b',true,true],['c',true,true],['b',true,true],['a',true,true]],
+    'both vector schema and OSM data credits are visible in the startup window');
   assert.equal(await page.locator('#jalan-home-sheet').getAttribute('data-state'),'a','an early map touch cancels the opening lift');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).visibility),'visible','reveal only after native renderer ready');
   assert.equal(await page.locator('#map').evaluate(x=>getComputedStyle(x).transform),'none');
@@ -220,6 +220,12 @@ async function main(){
   await page.evaluate(()=>map.removeLayer(window.__widthLine));
   console.log('PASS blue route keeps the same width across 28px and 7px streets and scales with zoom in both directions');
   await page.evaluate(routeFixture);
+  assert.equal(await page.locator('#passenger-go').innerText(),'Go — Passenger Preview');
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Pergi — Pratonton Penumpang');
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('.passenger-go-label').textContent==='Go — Passenger Preview');
+  assert.equal(await page.evaluate(()=>window.__widthMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'native passenger preview uses flat building footprints');
   await page.locator('#passenger-route-list button').nth(1).tap();
   assert.equal(await page.locator('#passenger-route-list button').nth(1).getAttribute('aria-pressed'),'true');
   // At 90 km/h this turn starts just beyond the 20-second approach window.
@@ -369,6 +375,12 @@ async function main(){
   await page.locator('#passenger-navigation-settings>summary').click();
   assert.equal(await page.locator('#passenger-nav-zoom').inputValue(),'80');
   assert.equal(await page.locator('#passenger-nav-tilt').inputValue(),'100');
+  const tiltLabel=page.locator('label[for="passenger-nav-tilt"]');
+  assert.match(await tiltLabel.innerText(),/2\.5D tilt/);
+  await page.evaluate(()=>JalanLanguage.set('ms'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('Kecondongan 2.5D'));
+  await page.evaluate(()=>JalanLanguage.set('en'));
+  await page.waitForFunction(()=>document.querySelector('label[for="passenger-nav-tilt"]').textContent.includes('2.5D tilt'));
   // Rendering several frames on a slow GPU can age out the earlier GPS fix.
   // Navigation zoom settings recenter only with a fresh measured location.
   await page.evaluate(fix);
@@ -381,6 +393,73 @@ async function main(){
   for(const [key,value]of [['zoom',80],['tilt',100]])await page.locator('#passenger-nav-'+key).evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
   assert.equal(await page.locator('#jalan-home-menu-close').evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight;}),true,'bottom Close stays visible while Navigation is expanded');
   await page.screenshot({path:path.join(artifacts,'navigation-view-settings.png')});
+  // Expanded navigation menu: sticky Close must not make either privacy
+  // choice unreachable. Use browser wheel scrolling and physical touch
+  // hit-testing on the actual label, not synthetic change events.
+  const consentLabels=[
+   ['passenger-share-speed','Share my speed to help detect traffic (optional)','Kongsi kelajuan saya untuk membantu mengesan kesesakan (pilihan)'],
+   ['passenger-nearby-consent','Share my location for nearby community reports during this journey','Kongsi lokasi saya untuk laporan komuniti berhampiran sepanjang perjalanan ini']
+  ];
+  const menuPanel=page.locator('#jalan-home-menu-panel');
+  const consentState=()=>page.evaluate(()=>({
+   speed:document.getElementById('passenger-share-speed').checked,
+   nearby:document.getElementById('passenger-nearby-consent').checked,
+   saved:localStorage.getItem('jalan-traffic-sharing-v2')
+  }));
+  const hitGeometry=id=>page.evaluate(id=>{
+   const input=document.getElementById(id),label=input.closest('label'),r=label.getBoundingClientRect();
+   const i=input.getBoundingClientRect(),panel=document.getElementById('jalan-home-menu-panel'),p=panel.getBoundingClientRect();
+   const points=[r.top+2,(r.top+r.bottom)/2,r.bottom-2].flatMap(y=>[r.left+3,r.right-3].map(x=>[x,y]));
+   const x=i.left+i.width/2,y=i.top+i.height/2;
+   return {clear:r.top>=Math.max(0,p.top)&&r.bottom<=Math.min(innerHeight,p.bottom)&&
+     points.every(([x,y])=>label.contains(document.elementFromPoint(x,y)))&&document.elementFromPoint(x,y)===input,
+     x,y,scroll:panel.scrollTop,max:panel.scrollHeight-panel.clientHeight};
+  },id);
+  for(const height of [844,560])for(const language of ['en','ms']){
+   await page.setViewportSize({width:390,height});
+   await page.evaluate(code=>JalanLanguage.set(code),language);
+   for(const [id,en,ms] of consentLabels){
+    await page.waitForFunction(({id,expected})=>document.getElementById(id).closest('label').textContent.trim()===expected,
+      {id,expected:language==='en'?en:ms});
+   }
+   await menuPanel.evaluate(el=>{el.scrollTop=0;});
+   assert.deepEqual(await consentState().then(s=>[s.speed,s.nearby,s.saved==='on']),[false,false,false],'no implicit consent from menu/language/viewport');
+   for(const [id] of consentLabels){
+    // Start at the top and scroll in small steps so even a short viewport
+    // can expose each entire label independently above the sticky footer.
+    await menuPanel.evaluate(el=>{el.scrollTop=0;});
+    const panel=await menuPanel.boundingBox();
+    await page.mouse.move(panel.x+panel.width/2,panel.y+panel.height/2);
+    let g=await hitGeometry(id);
+    for(let step=0;!g.clear&&step<32;step++){
+     const old=g.scroll;
+     await page.mouse.wheel(0,48);
+     await page.waitForTimeout(90);
+     g=await hitGeometry(id);
+     if(g.scroll===old&&g.scroll>=g.max-1)break;
+    }
+    assert.ok(g.clear,'full consent label and input must be reachable: '+language+' '+height+' '+id+' '+JSON.stringify(g));
+    assert.equal(await page.locator('#'+id).isChecked(),false);
+    await page.touchscreen.tap(g.x,g.y);
+    assert.equal(await page.locator('#'+id).isChecked(),true,'explicit tap opts in');
+    const other=id==='passenger-share-speed'?'passenger-nearby-consent':'passenger-share-speed';
+    assert.equal(await page.locator('#'+other).isChecked(),false,'choices are independent');
+    if(id==='passenger-share-speed')assert.equal((await consentState()).saved,'on');
+    await page.touchscreen.tap(g.x,g.y);
+    assert.equal(await page.locator('#'+id).isChecked(),false,'explicit tap revokes');
+    if(id==='passenger-share-speed')assert.equal((await consentState()).saved,'off');
+   }
+   const close=page.locator('#jalan-home-menu-close');
+   assert.ok(await close.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'Close remains reachable');
+   await page.screenshot({path:path.join(artifacts,'consent-reachable-'+language+'-'+height+'.png')});
+   await close.tap();
+   assert.equal(await menuPanel.isVisible(),false);
+   await page.locator('#jalan-home-menu').tap();
+   await page.locator('#passenger-navigation-settings>summary').tap();
+   console.log('PASS expanded navigation consent reachability '+language+' 390x'+height);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>JalanLanguage.set('en'));
   await page.locator('#jalan-home-menu-close').click();
   for(const height of [560,844]){await page.setViewportSize({width:390,height});await page.evaluate(fix);await assertAnchor();}
 
@@ -414,10 +493,44 @@ async function main(){
   // Observe the camera as the wheel gesture renders, before auto-follow can restore it.
   const zoomBeforeWheel=await page.evaluate(()=>JalanVectorMap.getState().zoom);
   await page.mouse.move(210,350);
-  await Promise.all([
-    page.waitForFunction(before=>JalanVectorMap.getState().zoom>before+.1,zoomBeforeWheel,{timeout:5000}),
-    page.mouse.wheel(0,-420)
-  ]);
+  // Diagnose the recurrent native-wheel timeout without retries, a longer
+  // deadline or synthetic zoom. Observe trusted input delivery, hit testing,
+  // native gesture events and GPS auto-return state in this fixture only.
+  await page.evaluate(()=>{
+    const gl=window.__widthMap,events=[];
+    const sample=(type,event)=>{
+      if(events.length>=40)return;
+      const target=event?.target instanceof Element?event.target:null;
+      const hit=document.elementFromPoint(210,350);
+      events.push({type,at:Math.round(performance.now()),zoom:gl.getZoom()+1,
+        maxZoom:gl.getMaxZoom()+1,scrollEnabled:gl.scrollZoom.isEnabled(),
+        moving:gl.isMoving(),exploring:document.body.classList.contains('passenger-following-location')===false,
+        fixAge:JalanGPS.getState().gpsFixAgeMs,
+        hitVector:!!hit?.closest('#jalan-vector-map'),
+        targetVector:!!target?.closest('#jalan-vector-map'),
+        targetId:target?.id||null,trusted:event?.isTrusted??null,
+        deltaY:event?.deltaY??null,native:!!event?.originalEvent});
+    };
+    const wheel=e=>sample('wheel',e);
+    const types=['zoomstart','zoom','zoomend','moveend'];
+    const handlers=types.map(type=>e=>sample(type,e));
+    window.addEventListener('wheel',wheel,{capture:true,passive:true});
+    types.forEach((type,i)=>gl.on(type,handlers[i]));
+    sample('before');
+    window.__wheelDiagnostic=()=>{sample('after');window.removeEventListener('wheel',wheel,true);
+      types.forEach((type,i)=>gl.off(type,handlers[i]));delete window.__wheelDiagnostic;return events;};
+  });
+  try{
+    await Promise.all([
+      page.waitForFunction(before=>JalanVectorMap.getState().zoom>before+.1,zoomBeforeWheel,{timeout:5000}),
+      page.mouse.wheel(0,-420)
+    ]);
+  }catch(error){
+    try{console.error('Native wheel diagnostic:',JSON.stringify(await page.evaluate(()=>window.__wheelDiagnostic?.())));}
+    catch(diagnosticError){console.error('Native wheel diagnostic unavailable:',diagnosticError.message);}
+    throw error;
+  }
+  await page.evaluate(()=>window.__wheelDiagnostic?.());
   const bearingBeforeRotate=await page.evaluate(()=>JalanVectorMap.getBearing());
   await page.mouse.move(200,340);await page.mouse.down({button:'right'});
   await page.mouse.move(280,380,{steps:12});await page.mouse.up({button:'right'});
@@ -774,16 +887,17 @@ async function main(){
   const homeCredit=live.locator('#jalan-home-credits');
   await live.waitForFunction(()=>document.querySelector('#jalan-home-sheet').dataset.state==='b');
   await live.waitForFunction(()=>!document.querySelector('#jalan-home-credits').classList.contains('show-map-credits'));
-  assert.equal(await homeCredit.isVisible(),false,'stage B is clear after the five-second window');
+  assert.equal(await homeCredit.isVisible(),true,'vector attribution remains visible after the startup window');
   await live.locator('#jalan-sheet-handle').press('ArrowDown');
-  assert.equal(await homeCredit.locator('a:visible').count(),0,'returning to stage A keeps both map credits collapsed');
+  assert.equal(await homeCredit.locator('a:visible').count(),2,'both vector attribution links remain visible on returning to stage A');
   await live.waitForTimeout(550);
   assert.equal(await live.locator('#jalan-home-sheet').getAttribute('data-state'),'a');
   const mapCredits=live.locator('#map .maplibregl-ctrl-attrib, #map .leaflet-control-attribution');
   assert.equal(await mapCredits.count(),0,'no credit strip over the initial map');
   await live.evaluate(routeFixture);
   await live.locator('#passenger-route-list button').nth(1).tap();
-  assert.equal(await mapCredits.count(),0,'no credit overlay on route selection');
+  assert.equal(await mapCredits.count(),0,'custom attribution avoids a duplicate native control');
+   assert.equal(await homeCredit.locator('a:visible').count(),2,'both data credits remain visible during route selection');
   // Restore the route used by the GPS and trail fixture.
   await live.locator('#passenger-route-list button').first().tap();
   await live.locator('#passenger-go').click();
@@ -811,12 +925,46 @@ async function main(){
    const gl=window.__trailMap;
    return gl&&gl.queryRenderedFeatures(gl.project([101.68698,3.139085]),{layers:['jalan-travelled-line']}).length>0;
   });
+  assert.equal(await live.evaluate(()=>window.__trailMap.getStyle().layers.some(layer=>layer.type==='fill-extrusion'&&layer.layout?.visibility!=='none')),false,'live basemap has no visible building extrusion in passenger preview');
   const trail=await live.evaluate(()=>{
    const line=Object.values(map._layers).find(x=>x.options?.className==='jalan-travelled-route');
    return {color:line.options.color,last:line.getLatLngs().at(-1),end:JalanGPS.getState().route.geometry.coordinates.at(-1)};
   });
   assert.equal(trail.color,'#8293aa');assert.ok(trail.last.lng<trail.end[0],'travelled colour stops before the destination');
-  await live.screenshot({path:path.join(artifacts,'vector-travelled-route.png')});
+  // This required live-WebGL capture has timed out intermittently after the
+  // rendered-trail assertions. Observe compositor inputs without stopping
+  // the renderer, changing the capture timeout, or bypassing the assertion.
+  await live.evaluate(()=>{
+   const gl=window.__trailMap,counts={render:0,idle:0,sourcedata:0,error:0};
+   const handlers=Object.keys(counts).map(type=>{
+    const handler=()=>{counts[type]++;};gl.on(type,handler);return [type,handler];
+   });
+   window.__trailCaptureProbe={
+    snapshot:()=>({counts:{...counts},loaded:gl.loaded(),moving:gl.isMoving(),
+     tilesLoaded:gl.areTilesLoaded(),styleLoaded:gl.isStyleLoaded(),
+     canvas:{width:gl.getCanvas().width,height:gl.getCanvas().height},
+     visibility:document.visibilityState,fonts:document.fonts.status}),
+    dispose:()=>handlers.forEach(([type,handler])=>gl.off(type,handler))
+   };
+  });
+  console.log('TRAIL CAPTURE BEFORE',JSON.stringify(await live.evaluate(()=>window.__trailCaptureProbe.snapshot())));
+  try{
+   await live.screenshot({path:path.join(artifacts,'vector-travelled-route.png')});
+  }catch(captureError){
+   // Bound secondary diagnostics independently; never replace the original
+   // capture failure with a secondary renderer/evaluation failure.
+   let diagnosticTimer;
+   try{
+    const snapshot=await Promise.race([
+     live.evaluate(()=>window.__trailCaptureProbe.snapshot()),
+     new Promise((_,reject)=>{diagnosticTimer=setTimeout(()=>reject(new Error('probe evaluation timeout')),5000);})
+    ]);
+    console.error('TRAIL CAPTURE FAILURE',JSON.stringify(snapshot));
+   }catch(probeError){console.error('TRAIL CAPTURE PROBE UNAVAILABLE',probeError.message);}
+   finally{clearTimeout(diagnosticTimer);}
+   throw captureError;
+  }
+  await live.evaluate(()=>{window.__trailCaptureProbe.dispose();delete window.__trailCaptureProbe;});
   // The real continuous-GPS controller emits this after a successful atomic
   // off-route route swap; old geometry must disappear before the next fix.
   await live.evaluate(()=>window.dispatchEvent(new CustomEvent('jalan:route-change',{detail:{reason:'off-route'}})));
@@ -827,7 +975,37 @@ async function main(){
   assert.equal(await live.evaluate(()=>JalanVectorMap.active),true);
   assert.equal(await live.locator('.maplibregl-ctrl-attrib-button').isVisible(),false,
     'no persistent black information button remains on the native map');
-  assert.equal(await mapCredits.count(),0,'no credit overlay during active guidance');
+  assert.equal(await mapCredits.count(),0,'custom attribution avoids a duplicate native control during guidance');
+   assert.equal(await homeCredit.locator('a:visible').count(),2,'both data credits remain visible during active guidance');
+   async function assertGuidanceCreditClearance(){
+    await live.waitForFunction(()=>{
+     const rect=id=>document.getElementById(id)?.getBoundingClientRect();
+     const c=rect('jalan-home-credits'),h=rect('passenger-turn-toggle'),s=rect('passenger-journey-sheet');
+     return c&&h&&s&&c.width>0&&c.height>0&&c.top>=h.top&&c.bottom<=h.bottom&&c.bottom<=s.top+1;
+    });
+    assert.equal(await homeCredit.locator('a:visible').count(),2);
+    const layout=await live.evaluate(()=>{
+     const credit=document.getElementById('jalan-home-credits');
+     const c=credit.getBoundingClientRect();
+     const overlaps=r=>c.left<r.right&&c.right>r.left&&c.top<r.bottom&&c.bottom>r.top;
+     const visible=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.visibility==='visible'&&s.display!=='none'&&r.width>0&&r.height>0;};
+     const controls=[...document.querySelectorAll('#passenger-vehicle-screen,#passenger-gps-status,#jalan-home-menu,#jalan-home-report,#passenger-recenter-floating,#passenger-speed-floating,#passenger-turn-arrow,.passenger-turn-copy,.passenger-turn-chevron')];
+     return {withinViewport:c.left>=0&&c.right<=innerWidth&&c.top>=0&&c.bottom<=innerHeight,
+      blocked:controls.filter(e=>visible(e)&&overlaps(e.getBoundingClientRect())).map(e=>e.id||e.className),
+      links:[...credit.querySelectorAll('a')].filter(visible).map(a=>{const r=a.getBoundingClientRect();return a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));})};
+    });
+    assert.equal(layout.withinViewport,true,'attribution stays inside viewport');
+    assert.deepEqual(layout.blocked,[],'attribution never overlays the vehicle, guidance text or controls');
+    assert.deepEqual(layout.links,[true,true],'both credit links remain hit-testable');
+   }
+   await assertGuidanceCreditClearance();
+   const activeMode=live.locator('#passenger-active-mode');
+   assert.equal(await activeMode.isVisible(),true);
+   assert.equal(await activeMode.textContent(),'Passenger only · 2.5D preview');
+   await live.evaluate(()=>JalanLanguage.set('ms'));
+   await live.waitForFunction(()=>document.getElementById('passenger-active-mode').textContent==='Penumpang sahaja · pratonton 2.5D');
+   await live.evaluate(()=>JalanLanguage.set('en'));
+   await live.waitForFunction(()=>document.getElementById('passenger-active-mode').textContent==='Passenger only · 2.5D preview');
   assert.equal(await live.locator('#passenger-traffic-summary').count(),0);
   assert.equal(await live.evaluate(()=>getComputedStyle(document.getElementById('passenger-distance')).fontSize===
     getComputedStyle(document.getElementById('passenger-eta')).fontSize),true);
@@ -838,6 +1016,9 @@ async function main(){
   assert.equal(await live.locator('#jalan-home-menu-panel a[href*="openstreetmap.org"],#jalan-home-menu-panel a[href*="openmaptiles.org"],#jalan-home-menu-panel a[href*="openfreemap.org"]').count(),0,'the open guidance menu contains no map credits');
   await live.locator('#passenger-about').click();
   assert.equal(await live.locator('#passenger-policy').isVisible(),true);
+  const aboutCredits=live.locator('#passenger-map-data-credits');
+  assert.equal(await aboutCredits.locator('a[href="https://www.openstreetmap.org/copyright"]').isVisible(),true);
+  assert.equal(await aboutCredits.locator('a[href="https://openmaptiles.org/"]').isVisible(),true);
   assert.equal(await live.evaluate(()=>JalanGPS.getState().active),true,'guidance stays active under About');
   await live.locator('#passenger-about-ok').click();
   assert.equal(await live.locator('#jalan-home-menu-panel').isVisible(),false);
@@ -845,19 +1026,29 @@ async function main(){
   await live.evaluate(()=>{window.__journeyVectorBefore={route:JalanGPS.getState().route,bearing:JalanVectorMap.getBearing()};});
   await live.locator('#passenger-journey-handle').click();
   assert.equal(await live.locator('#passenger-journey-content').isVisible(),true);
+  await assertGuidanceCreditClearance();
   await live.screenshot({animations:'disabled',path:path.join(artifacts,'vector-live-journey-details.png')});
   await live.locator('#passenger-journey-resume').click();
   assert.equal(await live.evaluate(()=>JalanGPS.getState().active&&JalanGPS.getState().route===window.__journeyVectorBefore.route),true);
   assert.equal(await live.locator('#passenger-journey-sheet').getAttribute('data-expanded'),'false');
 
   await live.setViewportSize({width:1280,height:800});
+  await assertGuidanceCreditClearance();
   await live.screenshot({path:path.join(artifacts,'vector-live-kl-desktop.png')});
   console.log('PASS: native WebGL map, GPS projection, gestures, report zoom, traffic lifecycle, graphics and post-style tile-outage fallback, live OpenFreeMap');
  }catch(error){
   if(currentPage&&!currentPage.isClosed()){
-   await currentPage.screenshot({path:path.join(artifacts,'vector-failure.png')});
-   console.error('Renderer state:',await currentPage.evaluate(()=>({state:window.JalanVectorMap?.getState(),
-    message:document.getElementById('jalan-map-status')?.textContent})));
+   try{await currentPage.screenshot({path:path.join(artifacts,'vector-failure.png'),timeout:5000});}
+   catch(secondary){console.error('Failure artifact unavailable:',secondary.message);}
+   let diagnosticTimer;
+   try{
+    console.error('Renderer state:',await Promise.race([
+     currentPage.evaluate(()=>({state:window.JalanVectorMap?.getState(),
+      message:document.getElementById('jalan-map-status')?.textContent})),
+     new Promise((_,reject)=>{diagnosticTimer=setTimeout(()=>reject(new Error('renderer state timeout')),5000);})
+    ]));
+   }catch(secondary){console.error('Renderer state unavailable:',secondary.message);}
+   finally{clearTimeout(diagnosticTimer);}
   }
   throw error;
  }finally{await browser.close();server.close();}

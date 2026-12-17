@@ -16,6 +16,7 @@ module.exports=async function({context,base,root}){
   for(const name of ['lat','lon','geobias'])assert.equal(url.searchParams.has(name),false,'typing never shares current coordinates');
   if(['Slow','Clear','Collapse'].includes(query))await new Promise(resolve=>setTimeout(resolve,900));
   if(query==='Failure')return route.fulfill({status:503,headers,body:'Unavailable'}).catch(()=>{});
+  if(query==='Quota')return route.fulfill({status:429,headers:{...headers,'access-control-expose-headers':'Retry-After','Retry-After':'120'},body:'Limit reached'}).catch(()=>{});
   const branches=[
    result('Q Bistro TTDI',3.15,101.62),result('Q Bistro Cheras',3.10,101.71),
    result('Restoran Zaynas Bistro',3.22,101.73)
@@ -103,15 +104,41 @@ module.exports=async function({context,base,root}){
  await input.fill('Collapse');await page.waitForFunction(()=>document.getElementById('results').getAttribute('aria-busy')==='true');await page.locator('#jalan-sheet-handle').click();await page.waitForTimeout(1000);
  assert.equal(await page.locator('#results').isVisible(),false,'collapse cannot be reopened by a late response');
  for(const control of ['#jalan-home-menu','#passenger-gps-status'])assert.ok(await page.locator(control).isVisible());
- await page.locator('#jalan-search-trigger').click();await input.fill('Failure');await page.getByText('Suggestions unavailable. Tap Search to try again.').waitFor();
+ await page.locator('#jalan-search-trigger').click();
+ // A configured TomTom-only search must not send a duplicate to public Nominatim.
+ await input.fill('Submitted search');await input.press('Enter');await options.first().waitFor();
+ assert.match(await options.first().innerText(),/Submitted search place/);
+ assert.equal(manual,0,'configured provider handles explicit submit without Nominatim');
+ await input.fill('Failure');await input.press('Enter');await page.getByText('Suggestions unavailable. Tap Search to try again.').waitFor();
+ assert.equal(manual,0,'TomTom failure does not silently transmit query to Nominatim');
  await input.press('Escape');assert.equal(await input.getAttribute('aria-expanded'),'false');
  const beforeIME=requests.length;await input.dispatchEvent('compositionstart');await input.fill('Compose');await page.waitForTimeout(550);assert.equal(requests.length,beforeIME);
  await input.dispatchEvent('compositionend');await options.first().waitFor();
  await input.press('ArrowDown');assert.equal(await options.first().getAttribute('aria-selected'),'true');
  await input.press('Enter');assert.equal(await input.inputValue(),'Compose place','keyboard Enter selects the highlighted suggestion');assert.equal(manual,0);
+ await boot();
+ await input.fill('Quota');await input.press('Enter');
+ const limitNotice=page.getByText('TomTom search limit reached. Search is paused; long-press the map to choose a destination, or try again later.');
+ await limitNotice.waitFor();
+ const quotaRequests=requests.length;
+ // Both explicit submission and typing stay local while the provider's retry interval is active.
+ await input.fill('Retry quota');await input.press('Enter');await limitNotice.waitFor();
+ assert.equal(requests.length,quotaRequests);assert.equal(manual,0);
+ await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+31000;});
+ await input.fill('Later quota');await input.press('Enter');await limitNotice.waitFor();
+ assert.equal(requests.length,quotaRequests,'honors Retry-After longer than local 30-second minimum');
+ assert.equal(manual,0,'quota response never silently transmits to Nominatim');
+ await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+120000;});
+ await input.fill('Quota recovered');await input.press('Enter');await options.first().waitFor();
+ assert.match(await options.first().innerText(),/Quota recovered place/);
+ assert.equal(requests.length,quotaRequests+1,'a later deliberate search can recover');
  await boot();await page.evaluate(()=>{const key=document.getElementById('tt-key');key.value='';key.dispatchEvent(new Event('input'));});
  const noKey=requests.length;await input.fill('Manual');await page.waitForTimeout(600);assert.equal(requests.length,noKey,'no key does not silently autocomplete through public Nominatim');assert.equal(manual,0);
- await input.press('Enter');await page.locator('#results button').first().waitFor();assert.equal(manual,1,'explicit Search fallback still works');
+ await input.press('Enter');await page.getByText('Text search needs a configured provider. Long-press the map to choose a destination.').waitFor();
+ assert.equal(manual,0,'no-key explicit submit stays local while provider authorization is absent');
+ // Opt-in is fixture-only; never enable the public demo in served config without approval.
+ await page.evaluate(()=>{window.JalanPublicConfig={...window.JalanPublicConfig,publicNominatimPreview:true};});
+ await input.press('Enter');await page.locator('#results button').first().waitFor();assert.equal(manual,1,'explicit enabled preview can use the intercepted fixture');
  // The native shell handles permission. Exercise the web handoff through real search and route controls.
  await page.addInitScript(()=>{
    let permission='denied';

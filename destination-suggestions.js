@@ -58,7 +58,13 @@
   url.searchParams.set('countrySet','MY');
   url.searchParams.set('limit','5');
   const response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
-  if(response.status===429)cooldown=Date.now()+30000;
+  if(response.status===429){
+   // 429 can mean rate limiting OR exhausted allowance; never assume a quick recovery.
+   const retry=response.headers.get('Retry-After')?.trim();
+   const now=Date.now();
+   const until=retry&&/^\d+$/.test(retry)?now+Number(retry)*1000:retry?Date.parse(retry):NaN;
+   cooldown=Math.max(cooldown,now+30000,Number.isSafeInteger(until)?until:0);
+  }
   if(!response.ok)throw Error('TomTom suggestions unavailable');
   return normalize(await response.json());
  }
@@ -95,7 +101,7 @@
    :places;
   if(!withGoogle){
    if(tomTomFailed){
-    message(Date.now()<cooldown?'Suggestions are busy. Tap Search or try again shortly.':'Suggestions unavailable. Tap Search to try again.');
+    message(Date.now()<cooldown?'TomTom search limit reached. Search is paused; long-press the map to choose a destination, or try again later.':'Suggestions unavailable. Tap Search to try again.');
    }else{
     cache.set(query.toLowerCase(),{at:Date.now(),places:matching});
     if(cache.size>20)cache.delete(cache.keys().next().value);
@@ -125,7 +131,7 @@
   googleNote('Checking Google for places…');
   const caption=document.createElement('h3');
   caption.className='destination-google-caption';
-  caption.textContent='Results';
+  caption.textContent='Google Maps Results';
   caption.setAttribute('aria-label','Google Maps Results');
   function finished(){section.removeAttribute('aria-busy');}
   function googleReady(){
@@ -145,7 +151,7 @@
      if(!current())return;
      finished();
      if(matching.length)section.remove();
-     else googleNote(tomTomFailed?'TomTom is unavailable and Google found no matches.':'No matching places found. Try a fuller place name.');
+     else googleNote(Date.now()<cooldown?'TomTom search limit reached and Google found no matches. Long-press the map to choose a destination, or try again later.':tomTomFailed?'TomTom is unavailable and Google found no matches.':'No matching places found. Try a fuller place name.');
     },
     onError:failed,onReady:googleReady
    });
@@ -181,14 +187,21 @@
   }else if(event.key==='Enter'&&active>=0){event.preventDefault();event.stopPropagation();select(active);}
  });
  form.addEventListener('submit',event=>{
-  const useFallback=window.JalanGooglePlaceSearch?.configured()===true;
+  const configuredProvider=canSearch()||window.JalanGooglePlaceSearch?.configured()===true;
   cancel();
   const inSheet=passengerSearchOpen();
   if(inSheet)input.blur();
-  if(useFallback){
+  // Explicit Search uses the configured provider too. Do not send a second
+  // copy of the query to public Nominatim merely because Google is absent.
+  if(configuredProvider){
    event.preventDefault();event.stopImmediatePropagation();
    if(!inSheet)input.focus();
-   const query=input.value.trim();if(query.length>=3)search(query,epoch);
+   const query=input.value.trim();
+   if(query.length>=3)search(query,epoch);
+   else if(query)message('Enter at least three characters to search.');
+  }else if(window.JalanPublicConfig?.publicNominatimPreview!==true){
+   event.preventDefault();event.stopImmediatePropagation();
+   if(input.value.trim())message('Text search needs a configured provider. Long-press the map to choose a destination.');
   }
  },true);
  document.getElementById('tt-key')?.addEventListener('input',()=>{cache.clear();cancel();});

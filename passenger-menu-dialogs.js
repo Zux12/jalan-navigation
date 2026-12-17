@@ -24,6 +24,7 @@
   <p class="jalan-about-description">Navigation for Malaysia with live traffic, road reports, and turn-by-turn directions.</p>
   <p class="jalan-about-description">JALAN is designed to make everyday travel easier for public servants, private sector employees and the wider community.</p>
   <p class="jalan-about-origin"><span aria-hidden="true">🇲🇾</span> <span>Made in Malaysia</span></p>
+  <p id="passenger-map-data-credits" translate="no"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors (ODbL)</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a></p>
   <a id="passenger-policy" href="https://igniteinnov.com/jalan/policy.html?lang=en" target="_blank" rel="noopener noreferrer">Privacy &amp; terms</a>
   <button type="button" id="passenger-about-ok" class="jalan-dialog-ok">Done</button>`;
  document.body.append(sound,about);
