@@ -114,7 +114,7 @@
    if(estimates.has(route))return estimates.get(route);
    if(Date.now()<retryAt)return null;
    if(!indexPromise){
-     indexPromise=fetch('data/my-class1-tolls.json?v=1').then(response=>{
+     indexPromise=fetch('data/my-class1-tolls.json?v=2').then(response=>{
        if(!response.ok)throw Error('Toll data unavailable');
        return response.json();
      }).then(makeIndex).catch(()=>{

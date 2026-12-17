@@ -33,3 +33,13 @@ test('published Class 1 data keeps ordered pairs in sen and open tolls separate'
    assert.ok(Number.isFinite(lon)&&Number.isFinite(lat)&&headings.length&&plaza>=0&&plaza<data.plazas.length);
  }
 });
+
+// Federal Gazette P.U. (A) 315/2026, effective 4 September 2026.
+// Directed standard Class 1 fares; preserve nearby control fares.
+test('LPT gazette corrections and unchanged reverse/control fares',()=>{
+ const id=name=>data.plazas.indexOf('LPT/'+name);
+ for(const [entry,exit,sen] of [["TELEMUNG","KARAK",3827],["KARAK","TELEMUNG",3827],["CHENEH","GAMBANG",682],["GAMBANG","CHENEH",682],["CUKAI","GAMBANG",797],["GAMBANG","CUKAI",797]]){
+   assert.ok(id(entry)>=0&&id(exit)>=0);
+   assert.equal(data.rates[id(entry)][id(exit)],sen,entry+' -> '+exit);
+ }
+});
